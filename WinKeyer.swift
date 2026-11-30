@@ -24,6 +24,10 @@ final class WinKeyer {
         static let hostClose: UInt8 = 0x03   // returns keyer to standalone mode
     }
 
+    /// Version bytes accepted as a reply to "host open": WK1 (10) through WK3 (31).
+    /// Status, speed pot and echo bytes all fall outside this range.
+    private static let versions: ClosedRange<UInt8> = 10...31
+
     private enum Mode {
         // Bits 4–5 = 00 selects iambic B. Bit 2 turns on serial echo, which
         // sends each character back as it's keyed so we can show it and
@@ -71,7 +75,12 @@ final class WinKeyer {
     }
 
     var radio = 1 {
-        didSet { if isConnected { sendPinConfig() } }
+        didSet {
+            guard isConnected, radio != oldValue else { return }
+            // Never move a live key line from one transmitter to the other.
+            if isTuning || isBusy || queuedCount > 0 { abort() }
+            sendPinConfig()
+        }
     }
 
     /// Characters waiting here plus characters handed to the keyer but not yet keyed.
@@ -81,6 +90,7 @@ final class WinKeyer {
     private var pending: [UInt8] = []
     private var inFlight = 0
     private var xoff = false
+    private var paddleBreakIn = false
     private var connectTimeout: Task<Void, Never>?
     private var tuneTimeout: Task<Void, Never>?
 
@@ -121,18 +131,23 @@ final class WinKeyer {
         connectTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, self.isConnecting else { return }
+            // It may have opened without our hearing the reply; don't leave it
+            // in host mode.
+            self.port?.write([Cmd.admin, Admin.hostClose])
+            self.teardown()
             self.errorMessage = """
                 No WinKeyer response on \(path). If this is a Mortty, set the \
                 rear switch to CW (green LED lit), then unplug and replug the USB cable.
                 """
-            self.teardown()
         }
     }
 
     func disconnect() {
+        let wasTuning = isTuning
         if isTuning { tune(false) }
         if isConnected { port?.write([Cmd.admin, Admin.hostClose]) }
-        teardown()
+        // The key-up may be among the bytes that never went out.
+        if !teardown(), wasTuning { errorMessage = Self.keyedWarning }
     }
 
     // MARK: - Sending
@@ -151,6 +166,7 @@ final class WinKeyer {
     func abort() {
         pending.removeAll()
         inFlight = 0
+        paddleBreakIn = false  // a way out if the end of a break-in is missed
         port?.write([Cmd.clearBuffer])
         if isTuning { tune(false) }
     }
@@ -201,7 +217,8 @@ final class WinKeyer {
     /// Hands queued characters to the keyer while it has room.
     private func pump() {
         guard isConnected, let port else { return }
-        while !xoff, inFlight < maxInFlight, !pending.isEmpty {
+        // During a break-in the keyer ignores text, so hold it here until it ends.
+        while !xoff, !paddleBreakIn, inFlight < maxInFlight, !pending.isEmpty {
             guard port.write([pending[0]]) else { return }  // connectionLost() has cleaned up
             pending.removeFirst()
             inFlight += 1
@@ -215,6 +232,7 @@ final class WinKeyer {
             // The first byte after "host open" is the firmware version
             // (23 means WinKeyer 2.3, which is what the Mortty reports).
             if isConnecting {
+                guard Self.versions.contains(byte) else { continue }
                 firmwareVersion = Int(byte)
                 connectTimeout?.cancel()
                 connectTimeout = nil
@@ -234,11 +252,13 @@ final class WinKeyer {
 
     private func handleStatus(_ byte: UInt8) {
         xoff = (byte & 0x01) != 0
-        let paddleBreakIn = (byte & 0x02) != 0
+        let breakInStarted = (byte & 0x02) != 0 && !paddleBreakIn
+        paddleBreakIn = (byte & 0x02) != 0
         isBusy = (byte & 0x04) != 0
 
         // Touching the paddle makes the keyer discard its buffer, so we do too.
-        if paddleBreakIn {
+        // Only at the start: status repeats, and text typed since then is kept.
+        if breakInStarted {
             pending.removeAll()
             inFlight = 0
         }
@@ -255,26 +275,32 @@ final class WinKeyer {
         pump()
     }
 
+    private static let keyedWarning = "Lost contact with the keyer while tuning. YOUR TRANSMITTER MAY STILL BE KEYED: check it now, and unplug the keyer if needed."
+
     private func connectionLost() {
         errorMessage = isTuning
-            ? "Lost contact with the keyer while tuning. YOUR TRANSMITTER MAY STILL BE KEYED: check it now, and unplug the keyer if needed."
+            ? Self.keyedWarning
             : "Lost contact with the keyer. Check the USB cable, then connect again."
         teardown()
     }
 
-    private func teardown() {
+    /// Returns false if output still waiting to be sent had to be thrown away.
+    @discardableResult
+    private func teardown() -> Bool {
         connectTimeout?.cancel()
         connectTimeout = nil
         tuneTimeout?.cancel()
         tuneTimeout = nil
-        port?.close()
+        let sentEverything = port?.close() ?? true
         port = nil
         isConnected = false
         isConnecting = false
         isBusy = false
         isTuning = false
         xoff = false
+        paddleBreakIn = false
         pending.removeAll()
         inFlight = 0
+        return sentEverything
     }
 }

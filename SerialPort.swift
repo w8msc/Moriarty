@@ -25,6 +25,8 @@ final class SerialPort {
     private var readSource: DispatchSourceRead?
     /// How long a write may wait for a full output buffer before giving up.
     private let writeTimeout: Duration = .milliseconds(250)
+    /// How long `close` may wait for output to finish.
+    private let drainTimeout: DispatchTimeInterval = .milliseconds(500)
 
     /// Called with each batch of bytes received from the device.
     var onData: (@MainActor ([UInt8]) -> Void)?
@@ -125,20 +127,35 @@ final class SerialPort {
         return true
     }
 
-    func close(discardingOutput: Bool = false) {
-        guard let source = readSource else { return }
+    /// Closes the port, waiting up to `drainTimeout` for output to go out.
+    /// Returns false if some output had to be thrown away.
+    @discardableResult
+    func close(discardingOutput: Bool = false) -> Bool {
+        guard let source = readSource else { return true }
         readSource = nil
         let fd = self.fd
         self.fd = -1
-        if discardingOutput {
-            tcflush(fd, TCOFLUSH)
-        } else {
-            tcdrain(fd)  // let any last bytes (like "host close") go out first
+
+        var sentEverything = false
+        if !discardingOutput {
+            // Let any last bytes (like key-up and "host close") go out first.
+            // tcdrain has no timeout and blocks for as long as the device is
+            // stalled, so it runs on its own thread.
+            let drained = DispatchSemaphore(value: 0)
+            Thread.detachNewThread {
+                if tcdrain(fd) == 0 { drained.signal() }
+            }
+            sentEverything = drained.wait(timeout: .now() + drainTimeout) == .success
+        }
+        if !sentEverything {
+            tcflush(fd, TCOFLUSH)  // also releases a thread stuck in tcdrain
         }
         source.setCancelHandler {
-            Darwin.close(fd)
+            // Closing a serial port can block too, so keep it off the main thread.
+            DispatchQueue.global().async { Darwin.close(fd) }
         }
         source.cancel()
+        return sentEverything
     }
 
     private func readAvailable() {
