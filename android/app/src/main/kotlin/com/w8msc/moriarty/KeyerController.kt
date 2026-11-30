@@ -23,6 +23,7 @@ class MoriartyApp : Application() {
 /** Owns the keyer and its thread, and finds USB devices. Call it from the main thread. */
 class KeyerController(private val context: Context) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+    val settings = AppSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
     private val thread = Executors.newSingleThreadScheduledExecutor()
     private val mutableState = MutableStateFlow(KeyerState())
     private val mutableDevices = MutableStateFlow<List<UsbDevice>>(emptyList())
@@ -74,7 +75,25 @@ class KeyerController(private val context: Context) {
         mutableDevices.value = drivers().map { it.device }
     }
 
-    fun connect(deviceName: String, twoStopBits: Boolean) {
+    /** The saved keyer, or the first one found if none has been saved. */
+    fun selected(devices: List<UsbDevice>): UsbDevice? {
+        val saved = settings.keyer ?: return devices.firstOrNull()
+        val matches = devices.filter { it.vendorId == saved.vendor && it.productId == saved.product }
+        return matches.firstOrNull { saved.serial != null && serial(it) == saved.serial }
+            // The serial number can't be read without permission, so go by the IDs alone.
+            ?: matches.firstOrNull { saved.serial == null || serial(it) == null }
+    }
+
+    fun select(device: UsbDevice) = settings.updateKeyer(
+        SavedKeyer(device.vendorId, device.productId, serial(device), device.productName ?: device.deviceName)
+    )
+
+    private fun serial(device: UsbDevice): String? =
+        if (usb.hasPermission(device)) device.serialNumber else null
+
+    fun connect() {
+        val deviceName = selected(devices.value)?.deviceName ?: return refresh()
+        val twoStopBits = settings.twoStopBits
         val driver = find(deviceName) ?: return refresh()
         lastConnect = deviceName to twoStopBits
         if (usb.hasPermission(driver.device)) return open(driver, twoStopBits)
@@ -97,18 +116,22 @@ class KeyerController(private val context: Context) {
         if (usb.hasPermission(driver.device)) open(driver, stopBits)
     }
 
-    /** Releases the key and closes the port. Returns a warning if the key may be stuck down. */
-    fun leaveForeground(): String? {
+    /** Stops sending, releases the key and closes the port. */
+    fun leaveForeground() {
         inForeground = false
-        val before = state.value
-        if (before.isConnected) resumeWith = lastConnect
+        if (state.value.isConnected) resumeWith = lastConnect
         // Android may freeze the process soon, so wait, but not long enough to hang the app.
         try {
             thread.submit { keyer.suspend() }.get(2, TimeUnit.SECONDS)
         } catch (_: Exception) {
-            if (before.isTuning) return WinKeyer.KEYED_WARNING
+            // Any error is in the state, and is shown on return.
         }
-        return state.value.error?.takeIf { it == WinKeyer.KEYED_WARNING }
+    }
+
+    /** Like leaving the app, but without reconnecting next time it's opened. */
+    fun exit() {
+        leaveForeground()
+        resumeWith = null
     }
 
     private fun drivers(): List<UsbSerialDriver> = UsbSerialProber.getDefaultProber().findAllDrivers(usb)
@@ -117,6 +140,14 @@ class KeyerController(private val context: Context) {
 
     private fun open(driver: UsbSerialDriver, twoStopBits: Boolean) {
         if (!inForeground) return
+        // With permission, the serial number may tell us this isn't the keyer that was chosen.
+        val saved = settings.keyer
+        val actual = serial(driver.device)
+        if (saved?.serial != null && actual != null && saved.serial != actual) {
+            post { it.fail("This isn't the keyer chosen in Settings. Choose it there to use it.") }
+            return
+        }
+        select(driver.device)
         post { keyer ->
             if (keyer.state.isConnected || keyer.state.isConnecting) return@post
             val port = UsbPort(

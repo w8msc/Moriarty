@@ -19,10 +19,13 @@ data class KeyerState(
     val isConnecting: Boolean = false,
     val firmwareVersion: Int? = null,
     val isBusy: Boolean = false,
-    val isTuning: Boolean = false,
     val sentText: String = "",
     val droppedText: String = "",
     val queuedCount: Int = 0,
+    /** Text from this app is being sent; paddle sending doesn't count. */
+    val isSending: Boolean = false,
+    /** How much of it has been sent, 0 to 1, by approximate Morse length. */
+    val progress: Float = 0f,
     val wpm: Int = 25,
     val radio: Int = 1,
     val error: String? = null,
@@ -44,11 +47,12 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
 
     private var port: KeyerPort? = null
     private val pending = ArrayDeque<Byte>()
-    private var inFlight = 0
+    private val inFlight = ArrayDeque<Byte>()
+    /** Total length of the text being sent, in dits. Zero when none is. */
+    private var batchLength = 0
     private var xoff = false
     private var paddleBreakIn = false
     private var cancelConnectTimeout: (() -> Unit)? = null
-    private var cancelTuneTimeout: (() -> Unit)? = null
 
     // Connecting
 
@@ -72,15 +76,13 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     }
 
     fun disconnect() {
-        if (state.isTuning) tune(false)
-        if (state.isConnected) write(ADMIN, HOST_CLOSE)
+        // Key-up in case something else left the key down.
+        if (state.isConnected && write(KEY_IMMEDIATE, 0)) write(ADMIN, HOST_CLOSE)
         teardown()
     }
 
-    /** Stops everything before Android can freeze or kill the app with the key down. */
+    /** Stops everything before Android can freeze or kill the app. */
     fun suspend() {
-        // Key-up goes first: the fewer writes that can fail ahead of it, the better.
-        if (state.isTuning) tune(false)
         if (state.isConnected) abort()
         disconnect()
     }
@@ -102,15 +104,10 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
 
     fun send(text: String) {
         if (!state.isConnected) return
-        val dropped = LinkedHashSet<String>()
-        // Go by whole characters, so an accented letter is reported, not partly sent.
-        for (character in characters(text)) {
-            val plain = when {
-                character.all(Char::isWhitespace) -> " "
-                else -> PLAIN_EQUIVALENTS[character] ?: character.uppercase()
-            }
-            if (plain.all { it in SENDABLE }) plain.forEach { pending.addLast(it.code.toByte()) }
-            else dropped.add(character)
+        val (plain, dropped) = encode(text)
+        for (character in plain) {
+            pending.addLast(character.code.toByte())
+            batchLength += MORSE_LENGTH.getValue(character)
         }
         state = state.copy(droppedText = dropped.joinToString(""))
         pump()
@@ -119,24 +116,10 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
 
     /** Stops sending right away and throws away everything queued. */
     fun abort() {
-        pending.clear()
-        inFlight = 0
+        clearQueue()
         paddleBreakIn = false  // a way out if the end of a break-in is missed
         publishQueue()
-        write(CLEAR_BUFFER)
-        if (state.isTuning) tune(false)
-    }
-
-    /** Holds the key down for tuning. Releases automatically after 10 seconds. */
-    fun tune(on: Boolean) {
-        if (!state.isConnected) return
-        // Until a key-up has been written, assume the key may be down; connectionLost() warns.
-        if (on) state = state.copy(isTuning = true)
-        if (!write(KEY_IMMEDIATE, if (on) 1 else 0)) return
-        state = state.copy(isTuning = on)
-
-        cancelTuneTimeout?.invoke()
-        cancelTuneTimeout = if (on) scheduler.after(TUNE_LIMIT) { if (state.isTuning) tune(false) } else null
+        if (write(CLEAR_BUFFER)) write(KEY_IMMEDIATE, 0)
     }
 
     fun setWpm(wpm: Int) {
@@ -147,7 +130,7 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     fun setRadio(radio: Int) {
         if (radio == state.radio) return
         // Never move a live key line from one transmitter to the other.
-        if (state.isConnected && (state.isTuning || state.isBusy || queued > 0)) abort()
+        if (state.isConnected && (state.isBusy || queued > 0)) abort()
         state = state.copy(radio = radio)
         if (state.isConnected) sendPinConfig()
     }
@@ -183,10 +166,21 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
 
     // Private
 
-    private val queued get() = pending.size + inFlight
+    private val queued get() = pending.size + inFlight.size
 
     private fun publishQueue() {
-        state = state.copy(queuedCount = queued)
+        if (queued == 0 && !state.isBusy) batchLength = 0
+        val left = (pending + inFlight).sumOf { MORSE_LENGTH.getValue(it.toInt().toChar()) }
+        state = state.copy(
+            queuedCount = queued, isSending = batchLength > 0,
+            progress = if (batchLength > 0) 1f - left.toFloat() / batchLength else 0f,
+        )
+    }
+
+    private fun clearQueue() {
+        pending.clear()
+        inFlight.clear()
+        batchLength = 0
     }
 
     private fun write(vararg values: Int): Boolean {
@@ -216,10 +210,9 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     private fun pump() {
         if (!state.isConnected) return
         // During a break-in the keyer ignores text, so hold it here until it ends.
-        while (!xoff && !paddleBreakIn && inFlight < MAX_IN_FLIGHT && pending.isNotEmpty()) {
+        while (!xoff && !paddleBreakIn && inFlight.size < MAX_IN_FLIGHT && pending.isNotEmpty()) {
             if (!write(pending.first().toInt())) return
-            pending.removeFirst()
-            inFlight += 1
+            inFlight.addLast(pending.removeFirst())
         }
     }
 
@@ -228,12 +221,9 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
         val breakIn = byte and 0x02 != 0
         val busy = byte and 0x04 != 0
         // Only when it starts: status repeats, and text typed since then is kept.
-        if (breakIn && !paddleBreakIn) {
-            pending.clear()
-            inFlight = 0
-        }
+        if (breakIn && !paddleBreakIn) clearQueue()
         paddleBreakIn = breakIn
-        if (!busy) inFlight = 0  // when the keyer goes idle, nothing is left inside it
+        if (!busy) inFlight.clear()  // when the keyer goes idle, nothing is left inside it
         state = state.copy(isBusy = busy)
         pump()
     }
@@ -241,13 +231,12 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     private fun handleEcho(byte: Int) {
         val text = state.sentText + byte.toChar()
         state = state.copy(sentText = if (text.length > SENT_LIMIT) text.takeLast(SENT_KEPT) else text)
-        if (inFlight > 0) inFlight -= 1
+        inFlight.removeFirstOrNull()
         pump()
     }
 
     private fun connectionLost() {
-        val message = if (state.isTuning) KEYED_WARNING
-            else "Lost contact with the keyer. Check the USB cable, then connect again."
+        val message = "Lost contact with the keyer. Check the USB cable, then connect again."
         teardown(discardingOutput = true)
         fail(message)
     }
@@ -255,27 +244,22 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     private fun teardown(discardingOutput: Boolean = false) {
         cancelConnectTimeout?.invoke()
         cancelConnectTimeout = null
-        cancelTuneTimeout?.invoke()
-        cancelTuneTimeout = null
         val old = port
         port = null
         xoff = false
         paddleBreakIn = false
-        pending.clear()
-        inFlight = 0
+        clearQueue()
         state = state.copy(
-            isConnected = false, isConnecting = false, isBusy = false, isTuning = false, queuedCount = 0,
+            isConnected = false, isConnecting = false, isBusy = false, queuedCount = 0,
+            isSending = false, progress = 0f,
         )
         old?.close(discardingOutput)
     }
 
     companion object {
-        const val KEYED_WARNING = "Lost contact with the keyer while tuning. YOUR TRANSMITTER MAY " +
-            "STILL BE KEYED: check it now, and unplug the keyer if needed."
         const val SENT_LIMIT = 4000
         const val SENT_KEPT = 3000
         const val CONNECT_TIMEOUT = 2_000L
-        const val TUNE_LIMIT = 10_000L
         private const val MAX_IN_FLIGHT = 8
 
         private const val ADMIN = 0x00
@@ -297,6 +281,31 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
             "‐" to "-", "‑" to "-", "‒" to "-", "–" to "-",
             "—" to "-", "−" to "-", "…" to "...",
         )
+
+        /** Roughly how long each character takes, in dits, including the gap after it. */
+        private val MORSE_LENGTH: Map<Char, Int> = (
+            "A.- B-... C-.-. D-.. E. F..-. G--. H.... I.. J.--- K-.- L.-.. M-- N-. O--- P.--. " +
+                "Q--.- R.-. S... T- U..- V...- W.-- X-..- Y-.-- Z--.. 0----- 1.---- 2..--- " +
+                "3...-- 4....- 5..... 6-.... 7--... 8---.. 9----. ..-.-.- /-..-. ?..--.. =-...- " +
+                "+.-.-. --....- ,--..-- '.----. \".-..-. (-.--. )-.--.- :---... ;-.-.-. @.--.-."
+            ).split(" ").associate { entry ->
+                entry[0] to entry.drop(1).map { if (it == '-') 4 else 2 }.sum() + 2
+            } + (' ' to 4)
+
+        /** What will be sent for [text], and the characters that can't be. */
+        fun encode(text: String): Pair<String, Set<String>> {
+            val sent = StringBuilder()
+            val dropped = LinkedHashSet<String>()
+            // Go by whole characters, so an accented letter is reported, not partly sent.
+            for (character in characters(text)) {
+                val plain = when {
+                    character.all(Char::isWhitespace) -> " "
+                    else -> PLAIN_EQUIVALENTS[character] ?: character.uppercase()
+                }
+                if (plain.all { it in SENDABLE }) sent.append(plain) else dropped.add(character)
+            }
+            return sent.toString() to dropped
+        }
 
         private fun characters(text: String) = sequence {
             val breaks = BreakIterator.getCharacterInstance()

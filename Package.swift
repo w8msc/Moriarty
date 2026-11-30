@@ -9,8 +9,8 @@ let package = Package(
         .target(
             name: "MacKeyerCore",
             path: ".",
-            exclude: ["Tests", "android", "MacKeyerApp.swift", "ContentView.swift"],
-            sources: ["SerialPort.swift", "WinKeyer.swift"]
+            exclude: ["Tests", "android", "MacKeyerApp.swift", "ContentView.swift", "SettingsView.swift"],
+            sources: ["SerialPort.swift", "WinKeyer.swift", "AppSettings.swift"]
         ),
         .testTarget(
             name: "MacKeyerCoreTests",

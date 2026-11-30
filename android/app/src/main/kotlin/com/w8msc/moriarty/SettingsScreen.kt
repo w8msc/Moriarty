@@ -1,0 +1,182 @@
+package com.w8msc.moriarty
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val PLAIN_TYPING = KeyboardOptions(
+    capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
+)
+
+@Composable
+fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> Unit) {
+    val settings = controller.settings
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    Column(
+        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(close, Modifier.semantics { contentDescription = "Back" }) { Text("←", fontSize = 24.sp) }
+            Text("Settings", style = MaterialTheme.typography.titleLarge)
+        }
+
+        Heading("My station")
+        CheckedField("My call", settings.myCall, "Not saved: use letters, digits and /", settings::updateCall)
+        CheckedField("Grid square (optional)", settings.grid,
+            "Not saved: use 4 or 6 characters, like EN82 or EN82AB", settings::updateGrid)
+
+        Heading("Keyer")
+        KeyerSettings(controller, idle = !state.isConnected && !state.isConnecting)
+
+        Heading("Macros")
+        settings.macros.forEachIndexed { index, macro ->
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = index }.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("${index + 1}", Modifier.width(24.dp))
+                Text(if (macro.isEmpty) "" else macro.label, Modifier.width(64.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (macro.isEmpty) "(empty)" else macro.message)
+                    macro.missing(settings.myCall, settings.grid)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Text("›")
+            }
+        }
+    }
+    editing?.let { index -> MacroEditor(settings, index) { editing = null } }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun CheckedField(label: String, saved: String, problem: String, save: (String) -> Boolean) {
+    var text by rememberSaveable { mutableStateOf(saved) }
+    var valid by rememberSaveable { mutableStateOf(true) }
+    OutlinedTextField(
+        text, { text = it; valid = save(it) }, Modifier.fillMaxWidth(), singleLine = true, isError = !valid,
+        label = { Text(label) }, supportingText = if (valid) null else ({ Text(problem) }),
+        keyboardOptions = PLAIN_TYPING,
+    )
+}
+
+@Composable
+private fun KeyerSettings(controller: KeyerController, idle: Boolean) {
+    val devices by controller.devices.collectAsState()
+    val selected = controller.selected(devices)
+    val settings = controller.settings
+    var menuOpen by remember { mutableStateOf(false) }
+
+    if (!idle) Text("Disconnect to change these.")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Device", Modifier.weight(1f))
+        Box {
+            OutlinedButton({ menuOpen = true }, enabled = idle && devices.isNotEmpty()) {
+                Text(
+                    selected?.run { productName ?: deviceName }
+                        ?: settings.keyer?.let { "${it.name} (not found)" } ?: "No keyer found",
+                    maxLines = 1,
+                )
+            }
+            DropdownMenu(menuOpen, { menuOpen = false }) {
+                devices.forEach { device ->
+                    DropdownMenuItem(
+                        { Text(device.productName ?: device.deviceName) },
+                        { controller.select(device); menuOpen = false },
+                    )
+                }
+            }
+        }
+    }
+    Text("Stop bits")
+    for ((two, label) in listOf(false to "1 (Mortty)", true to "2 (K1EL WinKeyer)")) {
+        Row(
+            Modifier.fillMaxWidth().selectable(
+                settings.twoStopBits == two, enabled = idle, role = Role.RadioButton,
+            ) { settings.updateStopBits(two) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(settings.twoStopBits == two, null, enabled = idle)
+            Text(label, Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
+    val old = settings.macros[index]
+    var label by rememberSaveable { mutableStateOf(old.label) }
+    var message by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(old.message, TextRange(old.message.length)))
+    }
+    val macro = Macro(label.trim(), message.text)
+    val problem = macro.problem() ?: "Enter a label.".takeIf { !macro.isEmpty && macro.label.isEmpty() }
+
+    fun insert(tag: String) {
+        val text = message.text
+        // <TX> only works at the end, so that's where it goes.
+        val (start, end) = if (tag == Macro.TX) text.length to text.length
+            else message.selection.min to message.selection.max
+        message = TextFieldValue(text.replaceRange(start, end, tag), TextRange(start + tag.length))
+    }
+
+    AlertDialog(
+        onDismissRequest = {},  // a stray tap outside shouldn't lose the edit
+        title = { Text("Macro ${index + 1}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    label, { label = it.take(Macro.MAX_LABEL) }, singleLine = true,
+                    label = { Text("Label") }, keyboardOptions = PLAIN_TYPING,
+                )
+                OutlinedTextField(
+                    message, { message = it }, label = { Text("Message") }, isError = problem != null,
+                    supportingText = problem?.let { { Text(it) } }, keyboardOptions = PLAIN_TYPING,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (tag in listOf(Macro.MYCALL, Macro.GRID, Macro.TX)) {
+                        OutlinedButton({ insert(tag) }, contentPadding = PaddingValues(8.dp)) {
+                            Text(tag, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Text(
+                    when {
+                        macro.isEmpty -> "Empty: the button does nothing."
+                        else -> macro.missing(settings.myCall, settings.grid)
+                            ?: ((if (macro.sends) "Sends now: " else "Fills the box: ") +
+                                macro.expand(settings.myCall, settings.grid).uppercase())
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton({ settings.updateMacro(index, macro); close() }, enabled = problem == null) { Text("Save") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
+}

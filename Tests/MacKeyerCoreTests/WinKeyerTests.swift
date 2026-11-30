@@ -140,7 +140,7 @@ final class WinKeyerTests: XCTestCase {
         await nap(0.1)
         keyer.abort()
         keyer.send("Z")
-        await wait("clear, then text") { fake.received == [0x0A, 0x5A] }
+        await wait("clear, then text") { fake.received == [0x0A, 0x0B, 0, 0x5A] }
     }
 
     func testTypographicCharactersBecomePlain() async {
@@ -149,7 +149,7 @@ final class WinKeyerTests: XCTestCase {
         await wait("plain text") { fake.received == Array("''\"\"--".utf8) }
         XCTAssertEqual(keyer.droppedText, "")
         keyer.abort()
-        await wait("clear buffer") { fake.received.last == 0x0A }
+        await wait("clear buffer") { fake.received.suffix(3) == [0x0A, 0x0B, 0] }
         fake.clear()
         keyer.send("A\u{2026}\r\nB\tc")
         await wait("ellipsis and spaces") { fake.received == Array("A... B C".utf8) }
@@ -181,48 +181,15 @@ final class WinKeyerTests: XCTestCase {
 
     // MARK: - Radio
 
-    func testRadioChangeWhileTuningKeysUpFirst() async {
-        let (fake, keyer) = await connected()
-        keyer.tune(true)
-        keyer.radio = 2
-        await wait("ordered bytes") { fake.received == [0x0B, 1, 0x0A, 0x0B, 0, 0x09, 0x0B] }
-        XCTAssertFalse(keyer.isTuning)
-    }
-
     func testRadioChangeWhileSendingClearsFirst() async {
         let (fake, keyer) = await connected()
         keyer.send("ABCDEFGHIJKL")
         keyer.radio = 2
-        await wait("ordered bytes") { fake.received.suffix(3) == [0x0A, 0x09, 0x0B] }
+        await wait("ordered bytes") { fake.received.suffix(5) == [0x0A, 0x0B, 0, 0x09, 0x0B] }
         XCTAssertEqual(keyer.queuedCount, 0)
     }
 
-    // MARK: - Tune
-
-    func testOldTuneTimerLeavesNewTuneAlone() async {
-        let (fake, keyer) = await connected()
-        keyer.tune(true)
-        await nap(4)
-        keyer.tune(false)
-        keyer.tune(true)
-        await nap(7)  // past the first timer, before the second
-        XCTAssertTrue(keyer.isTuning)
-        await wait("automatic key-up", timeout: 5) { !keyer.isTuning }
-        await wait("key-up byte") { fake.received == [0x0B, 1, 0x0B, 0, 0x0B, 1, 0x0B, 0] }
-    }
-
     // MARK: - Failures
-
-    func testFailedKeyUpWarns() async {
-        let (fake, keyer) = await connected()
-        keyer.tune(true)
-        fake.stallWithFullBuffer()
-        let start = ContinuousClock.now
-        keyer.tune(false)
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(1))
-        XCTAssertFalse(keyer.isConnected)
-        XCTAssertTrue(keyer.errorMessage?.contains("KEYED") == true)
-    }
 
     func testFailedSendDisconnects() async {
         let (fake, keyer) = await connected()
@@ -236,28 +203,115 @@ final class WinKeyerTests: XCTestCase {
         let (fake, keyer) = await connected()
         fake.stallWithFullBuffer()
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) { fake.unstall() }
-        keyer.tune(true)
-        XCTAssertTrue(keyer.isConnected && keyer.isTuning)
+        keyer.send("E")
+        XCTAssertTrue(keyer.isConnected && keyer.isSending)
     }
 
-    func testDisconnectIsBoundedWhenStalledAndWarnsIfTuning() async {
+    func testDisconnectIsBoundedWhenStalled() async {
         let (fake, keyer) = await connected()
-        keyer.tune(true)
-        await wait("key down") { fake.received == [0x0B, 1] }
         fake.stall()
         // If close() ever blocks again, free it so the suite fails instead of hanging.
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) { fake.unstall() }
         let start = ContinuousClock.now
         keyer.disconnect()
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
-        XCTAssertTrue(keyer.errorMessage?.contains("KEYED") == true)
+        XCTAssertFalse(keyer.isConnected)
     }
 
     func testCleanDisconnectDeliversKeyUpAndHostClose() async {
         let (fake, keyer) = await connected()
-        keyer.tune(true)
         keyer.disconnect()
-        await wait("last bytes") { fake.received == [0x0B, 1, 0x0B, 0, 0x00, 0x03] }
+        await wait("last bytes") { fake.received == [0x0B, 0, 0x00, 0x03] }
         XCTAssertNil(keyer.errorMessage)
+    }
+
+    // MARK: - Progress
+
+    func testProgressFollowsEchoes() async {
+        let (fake, keyer) = await connected()
+        keyer.send("E0")  // 4 and 22 dits
+        XCTAssertTrue(keyer.isSending)
+        XCTAssertEqual(keyer.progress, 0, accuracy: 0.001)
+        fake.send(Array("E".utf8))
+        await wait("first echo") { keyer.queuedCount == 1 }
+        XCTAssertEqual(keyer.progress, 4.0 / 26, accuracy: 0.001)
+        fake.send([0xC4])
+        await wait("busy") { keyer.isBusy }
+        fake.send(Array("0".utf8))
+        await wait("second echo") { keyer.queuedCount == 0 }
+        XCTAssertTrue(keyer.isSending)  // until the last character is keyed
+        fake.send([0xC0])
+        await wait("idle") { !keyer.isSending }
+    }
+
+    func testStopBreakInAndPaddleAreNotSending() async {
+        let (fake, keyer) = await connected()
+        keyer.send("CQ")
+        keyer.abort()
+        XCTAssertFalse(keyer.isSending)
+        keyer.send("CQ")
+        fake.send([0xC6])
+        await wait("break-in") { !keyer.isSending }
+        XCTAssertTrue(keyer.isBusy)
+    }
+
+    // MARK: - Macros and settings
+
+    func testMacros() {
+        let macro = Macro(label: "CQ", message: "CQ DE <MYCALL> <grid><TX> ")
+        XCTAssertTrue(macro.sends)
+        XCTAssertEqual(macro.expand(call: "W1AW", grid: "FN31"), "CQ DE W1AW FN31")
+        XCTAssertEqual(macro.missing(call: "", grid: "FN31"), "Needs My call")
+        XCTAssertEqual(macro.missing(call: "W1AW", grid: ""), "Needs grid square")
+        XCTAssertNil(macro.missing(call: "W1AW", grid: "FN31"))
+        for bad in ["<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "CQ#"] {
+            XCTAssertNotNil(Macro(label: "A", message: bad).problem, bad)
+        }
+        for good in ["", "<TX>", "cq <mycall><tx>", "CQ <GRID> "] {
+            XCTAssertNil(Macro(label: "A", message: good).problem, good)
+        }
+        XCTAssertEqual(Macro.starters.count, 10)
+        XCTAssertTrue(Macro.starters.allSatisfy { $0.problem == nil && $0.label.count <= Macro.maxLabel })
+        XCTAssertEqual(Macro.join("K1ABC", "DE"), "K1ABC DE")
+        XCTAssertEqual(Macro.join("K1ABC ", "DE"), "K1ABC DE")
+        XCTAssertEqual(Macro.join("", "DE"), "DE")
+        XCTAssertEqual(Macro.join("K1ABC", ""), "K1ABC")
+    }
+
+    func testSettingsAreCheckedAndSaved() {
+        let suite = "MacKeyerTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertTrue(settings.updateCall("ve3/w1aw/p"))
+        XCTAssertFalse(settings.updateCall("W1AW/"))
+        XCTAssertTrue(settings.updateGrid("fn31pr"))
+        XCTAssertFalse(settings.updateGrid("SN31"))
+        XCTAssertFalse(settings.updateGrid("FN31P"))
+        settings.twoStopBits = true
+        settings.port = "/dev/cu.usbmodem1"
+        settings.updateMacro(9, Macro(label: "HI", message: "HI OM"))
+
+        let again = AppSettings(defaults: defaults)
+        XCTAssertEqual(again.myCall, "VE3/W1AW/P")
+        XCTAssertEqual(again.grid, "FN31PR")
+        XCTAssertTrue(again.twoStopBits)
+        XCTAssertEqual(again.port, "/dev/cu.usbmodem1")
+        XCTAssertEqual(again.macros[9], Macro(label: "HI", message: "HI OM"))
+        XCTAssertEqual(again.macros[0], Macro.starters[0])
+    }
+
+    func testTapGuard() {
+        let taps = TapGuard()
+        XCTAssertEqual(taps.tap(now: 1), .send)
+        taps.update(isSending: true, now: 1.01)
+        XCTAssertEqual(taps.tap(now: 1.2), .ignore)
+        XCTAssertEqual(taps.tap(now: 1.4), .stop)
+        taps.update(isSending: false, now: 1.5)
+        XCTAssertEqual(taps.tap(now: 1.9), .ignore)
+        XCTAssertEqual(taps.tap(now: 2.1), .send)
+        XCTAssertTrue(taps.macro(0, now: 1))
+        XCTAssertFalse(taps.macro(0, now: 1.3))
+        XCTAssertTrue(taps.macro(1, now: 1.35))
     }
 }

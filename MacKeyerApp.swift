@@ -7,9 +7,13 @@ struct MacKeyerApp: App {
 
     var body: some Scene {
         Window("MacKeyer", id: "main") {
-            ContentView(keyer: appDelegate.keyer)
+            ContentView(keyer: appDelegate.keyer, settings: appDelegate.settings)
         }
         .windowResizability(.contentMinSize)
+
+        Settings {
+            SettingsView(settings: appDelegate.settings, keyer: appDelegate.keyer)
+        }
     }
 }
 
@@ -17,19 +21,10 @@ struct MacKeyerApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let keyer = WinKeyer()
+    let settings = AppSettings()
 
     func applicationWillTerminate(_ notification: Notification) {
         // Release the key and send "host close" so the keyer returns to standalone mode.
-        let wasTuning = keyer.isTuning
         keyer.disconnect()
-
-        // The window's alert can't appear any more, so show the warning here.
-        if wasTuning, let warning = keyer.errorMessage {
-            let alert = NSAlert()
-            alert.alertStyle = .critical
-            alert.messageText = "Keyer problem"
-            alert.informativeText = warning
-            alert.runModal()
-        }
     }
 }

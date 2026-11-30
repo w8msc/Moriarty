@@ -1,11 +1,9 @@
 package com.w8msc.moriarty
 
+import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.*
@@ -37,34 +35,90 @@ class AppTest {
         received.clear()
     }
 
-    private fun tune() {
-        rule.onNodeWithText("Tune").performClick()
-        rule.waitUntil(5000) { received.toList() == listOf(0x0B, 1) }
-        rule.waitUntil(5000) { controller.state.value.isTuning }
-        received.clear()
+    private fun text(bytes: List<Int>) = String(bytes.map { it.toChar() }.toCharArray())
+
+    private fun menu(item: String) {
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText(item).performClick()
     }
 
+    private fun box() = rule.onNode(hasSetTextAction())
+
     @Test fun controlsFollowTheConnection() {
-        rule.onNodeWithText("No keyer found").assertIsNotEnabled()
-        rule.onNodeWithText("Tune").assertIsNotEnabled()
+        rule.onNodeWithText("No keyer found").assertExists()
+        rule.onNodeWithText("Connect").assertIsNotEnabled()
+        rule.onNodeWithText("Tune").assertDoesNotExist()
+        box().performTextInput("TEST")  // can be typed before connecting
+        rule.onNodeWithText("Send").assertIsNotEnabled()
         connect()
-        rule.onNodeWithText("Tune").assertIsEnabled()
-        rule.onNodeWithText("Stop sending").assertIsEnabled()
+        rule.onNodeWithText("Send").assertIsEnabled()
         rule.onNodeWithText("WinKeyer 2.3").assertExists()
     }
 
-    @Test fun tuneButtonTogglesTheKey() {
+    @Test fun sendButtonBecomesStop() {
         connect()
-        tune()
-        rule.onNodeWithText("Key up").performClick()
-        rule.waitUntil(5000) { received.toList() == listOf(0x0B, 0) }
+        box().performTextInput("CQ")
+        rule.onNodeWithText("Send").performClick()
+        rule.waitUntil(5000) { text(received) == "CQ " }
+        rule.waitUntil(5000) { controller.state.value.isSending }
+        rule.onNodeWithText("3 left").assertExists()
+        received.clear()
+        box().performTextInput("NEXT")
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 1000)
+        rule.onNodeWithText("Stop").performClick()
+        rule.waitUntil(5000) { received.toList() == listOf(0x0A, 0x0B, 0) }
+        rule.onNodeWithText("Send").performClick()  // too soon after Stop
+        rule.waitForIdle()
+        assertEquals(3, received.size)
+        rule.onNodeWithText("NEXT").assertExists()
+    }
+
+    @Test fun macrosFillOrSend() {
+        rule.onNodeWithText("CQ").assertIsNotEnabled()
+        rule.onNodeWithText("NAME").performClick()
+        rule.onNodeWithText("NAME ").assertExists()
+        rule.runOnUiThread { assertTrue(controller.settings.updateCall("w1aw")) }
+        rule.onNodeWithText("DE").assertIsNotEnabled()  // not connected
+        connect()
+        rule.onNodeWithText("DE").performClick()
+        rule.waitUntil(5000) { text(received) == "NAME DE " }  // the first window of 8
+        assertEquals("NAME DE W1AW K ".length, controller.state.value.queuedCount)
+    }
+
+    @Test fun settingsOpenWhileSending() {
+        connect()
+        box().performTextInput("CQ")
+        rule.onNodeWithText("Send").performClick()
+        rule.waitUntil(5000) { controller.state.value.isSending }
+        menu("Settings")
+        rule.onNodeWithText("Disconnect to change these.").assertExists()
+        rule.onNodeWithText("My call").performTextInput("W1AW/")
+        rule.onNodeWithText("Not saved", substring = true).assertExists()
+        rule.onNodeWithText("My call").performTextInput("P")
+        rule.waitForIdle()
+        assertEquals("W1AW/P", controller.settings.myCall)
+        assertTrue(controller.state.value.isSending)
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Stop").assertExists()
+    }
+
+    @Test fun macroCanBeEdited() {
+        menu("Settings")
+        rule.onNodeWithText("QRZ").performScrollTo().performClick()
+        rule.onNodeWithText("Label").performTextReplacement("HI")
+        rule.onNodeWithText("Message").performTextReplacement("HI<TXX>")
+        rule.onNodeWithText("Save").assertIsNotEnabled()
+        rule.onNodeWithText("Message").performTextReplacement("HI OM")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(Macro("HI", "HI OM"), controller.settings.macros[9])
+        val prefs = rule.activity.getSharedPreferences("settings", 0)
+        assertEquals(Macro("HI", "HI OM"), AppSettings(prefs).macros[9])
     }
 
     @Test fun leavingTheAppReleasesTheKey() {
         connect()
-        tune()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        assertEquals(listOf(0x0B, 0, 0x0A, 0, 3), received.toList())
+        assertEquals(listOf(0x0A, 0x0B, 0, 0x0B, 0, 0, 3), received.toList())
         assertFalse(controller.state.value.isConnected)
     }
 
@@ -77,11 +131,10 @@ class AppTest {
 
     @Test fun warningIsStillThereOnReturn() {
         connect()
-        tune()
         working = false
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        rule.onNodeWithText(WinKeyer.KEYED_WARNING).assertExists()
+        rule.onNodeWithText("Lost contact", substring = true).assertExists()
     }
 
     @Test fun escapeStopsSending() {
@@ -89,6 +142,24 @@ class AppTest {
         rule.runOnUiThread {
             rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
         }
-        rule.waitUntil(5000) { received.toList() == listOf(0x0A) }
+        rule.waitUntil(5000) { received.toList() == listOf(0x0A, 0x0B, 0) }
+    }
+
+    @Test fun aboutShowsTheVersion() {
+        menu("About")
+        rule.onNodeWithText("Version 0.1", substring = true).assertExists()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("Version 0.1", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun exitStopsSendingAndCloses() {
+        connect()
+        controller.post { it.send("CQ") }
+        rule.waitUntil(5000) { text(received) == "CQ" }
+        received.clear()
+        menu("Exit")
+        assertEquals(listOf(0x0A, 0x0B, 0, 0x0B, 0, 0, 3), received.toList())
+        assertFalse(controller.state.value.isConnected)
+        assertTrue(rule.activity.isFinishing)
     }
 }

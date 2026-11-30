@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,7 +29,10 @@ class MainActivity : ComponentActivity() {
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (state.isConnected) window.addFlags(flag) else window.clearFlags(flag)
                 }
-                KeyerScreen(controller, state)
+                MoriartyScreen(controller, state) {
+                    controller.exit()
+                    finishAndRemoveTask()
+                }
             }
         }
     }
@@ -43,7 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         // Rotation stops and restarts the activity; the keyer carries on through it.
         if (!isChangingConfigurations) {
-            controller.leaveForeground()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+            controller.leaveForeground()
         }
         super.onStop()
     }

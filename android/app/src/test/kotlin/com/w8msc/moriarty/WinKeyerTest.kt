@@ -46,8 +46,6 @@ class WinKeyerTest {
         port.received.clear()
     }
 
-    private val warned get() = keyer.state.error == WinKeyer.KEYED_WARNING
-
     @Test fun configuresWithSerialEchoOnly() {
         keyer.connect(port)
         port.expect(0, 2)
@@ -138,7 +136,7 @@ class WinKeyerTest {
         reply(0xC2)
         keyer.abort()
         keyer.send("Z")
-        port.expect(0x0A, 0x5A)
+        port.expect(0x0A, 0x0B, 0, 0x5A)
     }
 
     @Test fun typographicCharactersBecomePlain() {
@@ -170,19 +168,11 @@ class WinKeyerTest {
         assertTrue(keyer.state.sentText.endsWith("EET"))
     }
 
-    @Test fun radioChangeWhileTuningKeysUpFirst() {
-        connected()
-        keyer.tune(true)
-        keyer.setRadio(2)
-        port.expect(0x0B, 1, 0x0A, 0x0B, 0, 0x09, 0x0B)
-        assertFalse(keyer.state.isTuning)
-    }
-
     @Test fun radioChangeWhileSendingClearsFirst() {
         connected()
         keyer.send("ABCDEFGHIJKL")
         keyer.setRadio(2)
-        assertEquals(listOf(0x0A, 0x09, 0x0B), port.received.takeLast(3))
+        assertEquals(listOf(0x0A, 0x0B, 0, 0x09, 0x0B), port.received.takeLast(5))
         assertEquals(0, keyer.state.queuedCount)
     }
 
@@ -193,65 +183,13 @@ class WinKeyerTest {
         port.expect(2, 60, 2, 5)
     }
 
-    @Test fun oldTuneTimerLeavesNewTuneAlone() {
-        connected()
-        keyer.tune(true)
-        clock.advance(4000)
-        keyer.tune(false)
-        keyer.tune(true)
-        clock.advance(7000)
-        assertTrue(keyer.state.isTuning)
-        clock.advance(3000)
-        port.expect(0x0B, 1, 0x0B, 0, 0x0B, 1, 0x0B, 0)
-        assertFalse(keyer.state.isTuning)
-    }
-
-    @Test fun failedKeyUpWarns() {
-        connected()
-        keyer.tune(true)
-        port.working = false
-        keyer.tune(false)
-        assertTrue(warned && port.closed && !keyer.state.isConnected)
-    }
-
-    @Test fun failedKeyDownWarns() {
-        connected()
-        port.working = false
-        keyer.tune(true)
-        assertTrue(warned)
-        assertFalse(keyer.state.isTuning)
-    }
-
-    @Test fun failedSendDisconnectsWithoutKeyedWarning() {
+    @Test fun failedSendDisconnects() {
         connected()
         port.working = false
         keyer.send("TEST")
-        assertFalse(keyer.state.isConnected || warned)
+        assertFalse(keyer.state.isConnected || keyer.state.isSending)
         assertNotNull(keyer.state.error)
         assertEquals(0, keyer.state.queuedCount)
-    }
-
-    @Test fun unpluggingWhileTuningWarns() {
-        connected()
-        keyer.tune(true)
-        keyer.onPortLost(port)
-        assertTrue(warned)
-    }
-
-    @Test fun cleanDisconnectDeliversKeyUpAndHostClose() {
-        connected()
-        keyer.tune(true)
-        keyer.disconnect()
-        port.expect(0x0B, 1, 0x0B, 0, 0, 3)
-        assertNull(keyer.state.error)
-    }
-
-    @Test fun leavingWhileTuningKeysUpBeforeAnythingElse() {
-        connected()
-        keyer.tune(true)
-        keyer.suspend()
-        port.expect(0x0B, 1, 0x0B, 0, 0x0A, 0, 3)
-        assertTrue(port.closed)
     }
 
     @Test fun leavingWhileSendingClearsTheKeyer() {
@@ -259,14 +197,64 @@ class WinKeyerTest {
         keyer.send("CQ")
         port.received.clear()
         keyer.suspend()
-        port.expect(0x0A, 0, 3)
+        port.expect(0x0A, 0x0B, 0, 0x0B, 0, 0, 3)
+        assertTrue(port.closed && !keyer.state.isSending)
     }
 
-    @Test fun leavingWithADeadPortWarnsIfTuning() {
+    @Test fun disconnectSendsKeyUpAndHostClose() {
         connected()
-        keyer.tune(true)
-        port.working = false
-        keyer.suspend()
-        assertTrue(warned)
+        keyer.disconnect()
+        port.expect(0x0B, 0, 0, 3)
+        assertNull(keyer.state.error)
+    }
+
+    @Test fun progressFollowsEchoes() {
+        connected()
+        assertFalse(keyer.state.isSending)
+        keyer.send("E0")  // 4 and 22 dits
+        assertTrue(keyer.state.isSending)
+        assertEquals(0f, keyer.state.progress, 0.001f)
+        reply('E'.code)
+        assertEquals(4f / 26, keyer.state.progress, 0.001f)
+        keyer.send("0")
+        assertEquals(4f / 48, keyer.state.progress, 0.001f)
+        reply('0'.code, '0'.code)
+        assertFalse(keyer.state.isSending)
+        assertEquals(0f, keyer.state.progress, 0f)
+    }
+
+    @Test fun staysSendingUntilTheLastCharacterIsKeyed() {
+        connected()
+        keyer.send("E")
+        reply(0xC4)
+        reply('E'.code)
+        assertTrue(keyer.state.isSending)
+        assertEquals(1f, keyer.state.progress, 0f)
+        reply(0xC0)
+        assertFalse(keyer.state.isSending)
+    }
+
+    @Test fun paddleAloneIsNotSending() {
+        connected()
+        reply(0xC6)
+        assertTrue(keyer.state.isBusy && !keyer.state.isSending)
+    }
+
+    @Test fun stopAndBreakInEndSending() {
+        connected()
+        reply(0xC4)
+        keyer.send("CQ")
+        keyer.abort()
+        assertFalse(keyer.state.isSending)
+        keyer.send("CQ")
+        reply(0xC6)
+        assertFalse(keyer.state.isSending)
+    }
+
+    @Test fun everySendableCharacterHasALength() {
+        connected()
+        keyer.send("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./?=+-,'\"():;@")
+        assertEquals("", keyer.state.droppedText)
+        assertEquals(51, keyer.state.queuedCount)
     }
 }

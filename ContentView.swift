@@ -2,7 +2,9 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var keyer: WinKeyer
+    var settings: AppSettings
     @State private var draft = ""
+    @State private var guardian = TapGuard()
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -11,6 +13,7 @@ struct ContentView: View {
             Divider()
             controls
             sentView
+            macroButtons
             inputRow
             if !keyer.droppedText.isEmpty {
                 Text("Not sent (no Morse equivalent): \(keyer.droppedText)")
@@ -23,6 +26,9 @@ struct ContentView: View {
         .onAppear { keyer.refreshPorts() }
         .onChange(of: keyer.isConnected) {
             if keyer.isConnected { inputFocused = true }
+        }
+        .onChange(of: keyer.isSending) {
+            guardian.update(isSending: keyer.isSending, now: now)
         }
         .onChange(of: keyer.droppedText) {
             guard !keyer.droppedText.isEmpty else { return }
@@ -39,39 +45,33 @@ struct ContentView: View {
 
     private var connectionBar: some View {
         HStack(spacing: 10) {
-            Picker("Port", selection: $keyer.selectedPort) {
-                if keyer.availablePorts.isEmpty {
-                    Text("No keyer found").tag(String?.none)
-                }
-                ForEach(keyer.availablePorts, id: \.self) { path in
-                    Text(path.replacingOccurrences(of: "/dev/", with: ""))
-                        .tag(Optional(path))
-                }
-            }
-            .frame(maxWidth: 300)
-
-            Button {
-                keyer.refreshPorts()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .help("Look for keyers again")
-            .accessibilityLabel("Refresh ports")
-
-            Toggle("2 stop bits", isOn: $keyer.useTwoStopBits)
-                .help("Leave off for the Mortty. Turn on for a genuine K1EL WinKeyer.")
-
-            Spacer()
-
             statusLabel
 
             Button(keyer.isConnected ? "Disconnect" : "Connect") {
-                keyer.isConnected ? keyer.disconnect() : keyer.connect()
+                keyer.isConnected ? keyer.disconnect() : connect()
             }
-            .disabled(keyer.selectedPort == nil || keyer.isConnecting)
             .keyboardShortcut("k", modifiers: .command)
+
+            SettingsLink { Image(systemName: "gearshape") }
+                .help("Settings (Command-comma)")
+                .accessibilityLabel("Settings")
         }
-        .disabled(keyer.isConnecting)
+    }
+
+    /// Connects to the port chosen in Settings, or the first one if none has been.
+    private func connect() {
+        keyer.refreshPorts()
+        guard let port = settings.port ?? keyer.availablePorts.first,
+              keyer.availablePorts.contains(port) else {
+            keyer.errorMessage = settings.port == nil
+                ? "No keyer found. Check the USB cable."
+                : "The keyer chosen in Settings isn't connected. Plug it in, or choose another."
+            return
+        }
+        settings.port = port
+        keyer.selectedPort = port
+        keyer.useTwoStopBits = settings.twoStopBits
+        keyer.connect()
     }
 
     private var statusLabel: some View {
@@ -88,12 +88,10 @@ struct ContentView: View {
         if keyer.isConnecting { return "Connecting…" }
         guard keyer.isConnected else { return "Not connected" }
         let version = keyer.firmwareVersion.map { "WinKeyer \($0 / 10).\($0 % 10)" } ?? "WinKeyer"
-        if keyer.isTuning { return "\(version), key down" }
         return keyer.isBusy ? "\(version), sending" : version
     }
 
     private var statusColor: Color {
-        if keyer.isTuning { return .red }
         if keyer.isConnected { return keyer.isBusy ? .orange : .green }
         return keyer.isConnecting ? .yellow : .gray
     }
@@ -117,29 +115,20 @@ struct ContentView: View {
             .frame(width: 130)
 
             Spacer()
-
-            Toggle("Tune", isOn: Binding(
-                get: { keyer.isTuning },
-                set: { keyer.tune($0) }
-            ))
-            .toggleStyle(.button)
-            .help("Holds the key down for up to 10 seconds")
-
-            Button("Stop sending") { keyer.abort() }
-                .keyboardShortcut(.escape, modifiers: [])
-                .help("Stops CW right away (Esc)")
         }
         .disabled(!keyer.isConnected)
         .background {
-            // Invisible buttons that give the speed control keyboard shortcuts.
+            // Invisible buttons that give speed and Stop keyboard shortcuts.
             Group {
                 Button("") { keyer.wpm = min(keyer.wpm + 1, 60) }
                     .keyboardShortcut(.upArrow, modifiers: .option)
                 Button("") { keyer.wpm = max(keyer.wpm - 1, 5) }
                     .keyboardShortcut(.downArrow, modifiers: .option)
+                Button("") { keyer.abort() }
+                    .keyboardShortcut(.escape, modifiers: [])
             }
             .opacity(0)
-            .accessibilityHidden(true)  // the stepper already offers this
+            .accessibilityHidden(true)  // the visible controls already offer these
         }
     }
 
@@ -171,6 +160,42 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Macros
+
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// Two rows of five. Prominent buttons transmit at once; the others only fill the text box.
+    private var macroButtons: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(0..<2, id: \.self) { row in
+                GridRow {
+                    ForEach(row * 5..<row * 5 + 5, id: \.self) { macroButton($0) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func macroButton(_ index: Int) -> some View {
+        let macro = settings.macros[index]
+        let ready = !macro.isEmpty && macro.missing(call: settings.myCall, grid: settings.grid) == nil
+        let key = KeyEquivalent(Character(UnicodeScalar(UInt32(NSF1FunctionKey + index))!))
+        let button = Button { use(macro, index) } label: {
+            Text(macro.isEmpty ? " " : macro.label).frame(maxWidth: .infinity)
+        }
+        .keyboardShortcut(key, modifiers: [])
+        .disabled(!ready || (macro.sends && !keyer.isConnected))
+        .help("F\(index + 1)\(macro.isEmpty ? "" : ": \(macro.message)")")
+
+        if macro.sends { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+    }
+
+    private func use(_ macro: Macro, _ index: Int) {
+        let text = Macro.join(draft, macro.expand(call: settings.myCall, grid: settings.grid))
+        if !macro.sends { draft = text }
+        else if guardian.macro(index, now: now) { submit(text) }
+    }
+
     // MARK: - Input
 
     private var inputRow: some View {
@@ -179,22 +204,48 @@ struct ContentView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .focused($inputFocused)
-                .onSubmit(sendDraft)
+                .onSubmit { submit(draft) }
 
-            Text("\(keyer.queuedCount) waiting")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 80, alignment: .trailing)
-
-            Button("Send", action: sendDraft)
-                .disabled(draft.isEmpty)
+            sendButton
         }
-        .disabled(!keyer.isConnected)
     }
 
-    private func sendDraft() {
-        guard !draft.isEmpty else { return }
-        keyer.send(draft + " ")
+    private var canSend: Bool { keyer.isConnected && !draft.allSatisfy(\.isWhitespace) }
+
+    /// Send, or while sending, Stop with the progress behind it.
+    private var sendButton: some View {
+        Button {
+            switch guardian.tap(now: now) {
+            case .send: submit(draft)
+            case .stop: keyer.abort()
+            case .ignore: break
+            }
+        } label: {
+            HStack {
+                Text(keyer.isSending ? "Stop" : "Send")
+                if keyer.isSending {
+                    Spacer()
+                    Text("\(keyer.queuedCount) left").monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 170, height: 26)
+            .background(alignment: .leading) {
+                Rectangle().fill(.red.opacity(0.45)).frame(width: 170 * keyer.progress)
+            }
+            .background(keyer.isSending ? Color.red.opacity(0.2) : Color.secondary.opacity(0.2))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(keyer.isSending || canSend ? 1 : 0.5)
+        .disabled(!keyer.isSending && !canSend)
+        .help("Stops right away while sending (Esc)")
+    }
+
+    private func submit(_ text: String) {
+        guard keyer.isConnected, !text.allSatisfy(\.isWhitespace) else { return }
+        keyer.send(text + " ")
         draft = ""
     }
 
