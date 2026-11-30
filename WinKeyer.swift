@@ -25,10 +25,11 @@ final class WinKeyer {
     }
 
     private enum Mode {
-        // Bits 4–5 = 00 selects iambic B. Bit 6 turns on serial echo, which
+        // Bits 4–5 = 00 selects iambic B. Bit 2 turns on serial echo, which
         // sends each character back as it's keyed so we can show it and
-        // pace how much text we hand the keyer.
-        static let serialEcho: UInt8 = 0x40
+        // pace how much text we hand the keyer. Paddle echo (bit 6) stays off:
+        // handleEcho would count paddled characters against inFlight.
+        static let serialEcho: UInt8 = 0x04
     }
 
     /// Pin configuration bits.
@@ -80,6 +81,8 @@ final class WinKeyer {
     private var pending: [UInt8] = []
     private var inFlight = 0
     private var xoff = false
+    private var connectTimeout: Task<Void, Never>?
+    private var tuneTimeout: Task<Void, Never>?
 
     /// Keep only a few characters inside the keyer at a time, so Abort and
     /// typo corrections take effect almost immediately.
@@ -112,12 +115,12 @@ final class WinKeyer {
         self.port = port
         firmwareVersion = nil
         isConnecting = true
-        port.write([Cmd.admin, Admin.hostOpen])
+        guard port.write([Cmd.admin, Admin.hostOpen]) else { return }
 
         // If the keyer hasn't answered within two seconds, give up.
-        Task { [weak self] in
+        connectTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            guard let self, self.isConnecting else { return }
+            guard !Task.isCancelled, let self, self.isConnecting else { return }
             self.errorMessage = """
                 No WinKeyer response on \(path). If this is a Mortty, set the \
                 rear switch to CW (green LED lit), then unplug and replug the USB cable.
@@ -154,14 +157,19 @@ final class WinKeyer {
 
     /// Holds the key down for tuning. Releases automatically after 10 seconds.
     func tune(_ on: Bool) {
-        guard isConnected else { return }
-        port?.write([Cmd.keyImmediate, on ? 0x01 : 0x00])
+        guard isConnected, let port else { return }
+        // Until a key-up has been written, assume the key may be down. A failed
+        // write goes through connectionLost(), which relies on isTuning to warn.
+        if on { isTuning = true }
+        guard port.write([Cmd.keyImmediate, on ? 0x01 : 0x00]) else { return }
         isTuning = on
 
+        tuneTimeout?.cancel()
+        tuneTimeout = nil
         if on {
-            Task { [weak self] in
+            tuneTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
-                guard let self, self.isTuning else { return }
+                guard !Task.isCancelled, let self, self.isTuning else { return }
                 self.tune(false)
             }
         }
@@ -194,17 +202,22 @@ final class WinKeyer {
     private func pump() {
         guard isConnected, let port else { return }
         while !xoff, inFlight < maxInFlight, !pending.isEmpty {
-            port.write([pending.removeFirst()])
+            guard port.write([pending[0]]) else { return }  // connectionLost() has cleaned up
+            pending.removeFirst()
             inFlight += 1
         }
     }
 
     private func handle(_ bytes: [UInt8]) {
         for byte in bytes {
+            guard port != nil else { return }  // a write failed partway through
+
             // The first byte after "host open" is the firmware version
             // (23 means WinKeyer 2.3, which is what the Mortty reports).
             if isConnecting {
                 firmwareVersion = Int(byte)
+                connectTimeout?.cancel()
+                connectTimeout = nil
                 isConnecting = false
                 isConnected = true
                 configure()
@@ -243,11 +256,17 @@ final class WinKeyer {
     }
 
     private func connectionLost() {
-        errorMessage = "The keyer was disconnected. Check the USB cable, then connect again."
+        errorMessage = isTuning
+            ? "Lost contact with the keyer while tuning. YOUR TRANSMITTER MAY STILL BE KEYED: check it now, and unplug the keyer if needed."
+            : "Lost contact with the keyer. Check the USB cable, then connect again."
         teardown()
     }
 
     private func teardown() {
+        connectTimeout?.cancel()
+        connectTimeout = nil
+        tuneTimeout?.cancel()
+        tuneTimeout = nil
         port?.close()
         port = nil
         isConnected = false

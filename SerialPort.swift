@@ -23,10 +23,13 @@ final class SerialPort {
     let path: String
     private var fd: Int32 = -1
     private var readSource: DispatchSourceRead?
+    /// How long a write may wait for a full output buffer before giving up.
+    private let writeTimeout: Duration = .milliseconds(250)
 
     /// Called with each batch of bytes received from the device.
     var onData: (@MainActor ([UInt8]) -> Void)?
-    /// Called if the device disappears (for example, the USB cable is unplugged).
+    /// Called if the device disappears (for example, the USB cable is unplugged)
+    /// or a write fails. The port is already closed by then.
     var onClose: (@MainActor () -> Void)?
 
     var isOpen: Bool { fd >= 0 }
@@ -90,21 +93,48 @@ final class SerialPort {
         readSource = source
     }
 
+    /// Writes every byte, or closes the port, calls `onClose` and returns false.
     @discardableResult
     func write(_ bytes: [UInt8]) -> Bool {
         guard isOpen, !bytes.isEmpty else { return false }
-        let written = bytes.withUnsafeBufferPointer { buffer in
-            Darwin.write(fd, buffer.baseAddress, buffer.count)
+        let deadline = ContinuousClock.now + writeTimeout
+        var offset = 0
+
+        while offset < bytes.count {
+            let written = bytes.withUnsafeBufferPointer { buffer in
+                Darwin.write(fd, buffer.baseAddress! + offset, buffer.count - offset)
+            }
+            if written > 0 {
+                offset += written
+                continue
+            }
+            if written < 0 && errno == EINTR { continue }
+
+            // The output buffer is full: wait briefly for room. Anything else is fatal.
+            let wouldBlock = written < 0 && errno == EAGAIN
+            guard wouldBlock, ContinuousClock.now < deadline else {
+                // Part of a command may have gone out, so the stream can't be
+                // trusted any more. Don't wait for output that isn't moving.
+                close(discardingOutput: true)
+                onClose?()
+                return false
+            }
+            var descriptor = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            _ = poll(&descriptor, 1, 20)
         }
-        return written == bytes.count
+        return true
     }
 
-    func close() {
+    func close(discardingOutput: Bool = false) {
         guard let source = readSource else { return }
         readSource = nil
         let fd = self.fd
         self.fd = -1
-        tcdrain(fd)  // let any last bytes (like "host close") go out first
+        if discardingOutput {
+            tcflush(fd, TCOFLUSH)
+        } else {
+            tcdrain(fd)  // let any last bytes (like "host close") go out first
+        }
         source.setCancelHandler {
             Darwin.close(fd)
         }
