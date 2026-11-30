@@ -47,10 +47,25 @@ final class WinKeyer {
         static let keyOut2: UInt8  = 0x08
     }
 
-    /// Characters the WinKeyer can send. Everything else is dropped.
+    /// Characters the WinKeyer can send. Others are reported in `droppedText`.
     private static let sendable: Set<UInt8> = Set(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./?=+-,'\"():;@".utf8
     )
+
+    /// Typographic characters, which macOS may substitute while typing or
+    /// pasting, and their plain equivalents.
+    private static let plainEquivalents: [Character: String] = [
+        "\u{2018}": "'", "\u{2019}": "'",                     // curly single quotes
+        "\u{201C}": "\"", "\u{201D}": "\"",                   // curly double quotes
+        "\u{2010}": "-", "\u{2011}": "-", "\u{2012}": "-",    // hyphens, figure dash
+        "\u{2013}": "-", "\u{2014}": "-", "\u{2212}": "-",    // en and em dash, minus
+        "\u{2026}": "...",
+    ]
+
+    /// Longest `sentText` kept, and how much is left after trimming. Trimming
+    /// in large steps keeps the visible text from shifting on every character.
+    static let sentTextLimit = 4000
+    static let sentTextKept = 3000
 
     // MARK: - Connection state
 
@@ -69,6 +84,9 @@ final class WinKeyer {
     private(set) var isBusy = false
     private(set) var isTuning = false
     private(set) var sentText = ""
+    /// Characters left out of the most recent `send` because Morse or the
+    /// keyer has no equivalent. Each is listed once.
+    private(set) var droppedText = ""
 
     var wpm = 25 {
         didSet { if isConnected { sendSpeed() } }
@@ -154,11 +172,20 @@ final class WinKeyer {
 
     func send(_ text: String) {
         guard isConnected else { return }
-        let cleaned = text
-            .replacingOccurrences(of: "\n", with: " ")
-            .uppercased()
-        let bytes = cleaned.utf8.filter { Self.sendable.contains($0) }
-        pending.append(contentsOf: bytes)
+        var dropped = ""
+        // Go by whole characters, so an accented letter is reported rather
+        // than losing its accent or only part of itself.
+        for character in text {
+            let plain = character.isWhitespace
+                ? " "
+                : Self.plainEquivalents[character] ?? character.uppercased()
+            if plain.utf8.allSatisfy(Self.sendable.contains) {
+                pending.append(contentsOf: plain.utf8)
+            } else if !dropped.contains(character) {
+                dropped.append(character)
+            }
+        }
+        droppedText = dropped
         pump()
     }
 
@@ -271,6 +298,9 @@ final class WinKeyer {
 
     private func handleEcho(_ byte: UInt8) {
         sentText.append(Character(UnicodeScalar(byte)))
+        if sentText.utf8.count > Self.sentTextLimit {
+            sentText = String(sentText.suffix(Self.sentTextKept))
+        }
         if inFlight > 0 { inFlight -= 1 }
         pump()
     }

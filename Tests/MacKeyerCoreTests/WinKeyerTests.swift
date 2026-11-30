@@ -143,6 +143,42 @@ final class WinKeyerTests: XCTestCase {
         await wait("clear, then text") { fake.received == [0x0A, 0x5A] }
     }
 
+    func testTypographicCharactersBecomePlain() async {
+        let (fake, keyer) = await connected()
+        keyer.send("\u{2018}\u{2019}\u{201C}\u{201D}\u{2013}\u{2014}")
+        await wait("plain text") { fake.received == Array("''\"\"--".utf8) }
+        XCTAssertEqual(keyer.droppedText, "")
+        keyer.abort()
+        await wait("clear buffer") { fake.received.last == 0x0A }
+        fake.clear()
+        keyer.send("A\u{2026}\r\nB\tc")
+        await wait("ellipsis and spaces") { fake.received == Array("A... B C".utf8) }
+        XCTAssertEqual(keyer.droppedText, "")
+    }
+
+    func testReportsDroppedCharactersUntilNextSend() async {
+        let (fake, keyer) = await connected()
+        keyer.send("a#e\u{301}b#")
+        await wait("sendable text") { fake.received == Array("AB".utf8) }
+        XCTAssertEqual(keyer.droppedText, "#e\u{301}")
+        keyer.send("c")
+        XCTAssertEqual(keyer.droppedText, "")
+    }
+
+    func testSentTextIsBoundedAndKeepsTheNewest() async {
+        let (fake, keyer) = await connected()
+        // Send in batches the pseudo-terminal can hold.
+        func echo(_ text: String, untilLength length: Int) async {
+            fake.send(Array(text.utf8))
+            await wait("echoes") { keyer.sentText.count == length }
+        }
+        let batch = String(repeating: "E", count: 100)
+        for n in 1...(WinKeyer.sentTextLimit / 100) { await echo(batch, untilLength: n * 100) }
+        await echo("T", untilLength: WinKeyer.sentTextKept)
+        XCTAssertTrue(keyer.sentText.hasSuffix("EET"))
+        await echo("A", untilLength: WinKeyer.sentTextKept + 1)
+    }
+
     // MARK: - Radio
 
     func testRadioChangeWhileTuningKeysUpFirst() async {

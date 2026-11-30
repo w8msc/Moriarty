@@ -12,12 +12,21 @@ struct ContentView: View {
             controls
             sentView
             inputRow
+            if !keyer.droppedText.isEmpty {
+                Text("Not sent (no Morse equivalent): \(keyer.droppedText)")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
         }
         .padding()
         .frame(minWidth: 620, minHeight: 400)
         .onAppear { keyer.refreshPorts() }
         .onChange(of: keyer.isConnected) {
             if keyer.isConnected { inputFocused = true }
+        }
+        .onChange(of: keyer.droppedText) {
+            guard !keyer.droppedText.isEmpty else { return }
+            AccessibilityNotification.Announcement("Not sent: \(keyer.droppedText)").post()
         }
         .alert("Keyer problem", isPresented: errorShown) {
             Button("OK") {}
@@ -47,6 +56,7 @@ struct ContentView: View {
                 Image(systemName: "arrow.clockwise")
             }
             .help("Look for keyers again")
+            .accessibilityLabel("Refresh ports")
 
             Toggle("2 stop bits", isOn: $keyer.useTwoStopBits)
                 .help("Leave off for the Mortty. Turn on for a genuine K1EL WinKeyer.")
@@ -129,6 +139,7 @@ struct ContentView: View {
                     .keyboardShortcut(.downArrow, modifiers: .option)
             }
             .opacity(0)
+            .accessibilityHidden(true)  // the stepper already offers this
         }
     }
 
