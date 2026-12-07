@@ -3,19 +3,19 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacKeyer",
+    name: "Moriarty",
     platforms: [.macOS(.v14)],
     targets: [
         .target(
-            name: "MacKeyerCore",
+            name: "MoriartyCore",
             path: ".",
-            exclude: ["Tests", "android", "MacKeyerApp.swift", "ContentView.swift", "SettingsView.swift"],
+            exclude: ["Tests", "android", "MoriartyApp.swift", "ContentView.swift", "SettingsView.swift"],
             sources: ["SerialPort.swift", "WinKeyer.swift", "AppSettings.swift"]
         ),
         .testTarget(
-            name: "MacKeyerCoreTests",
-            dependencies: ["MacKeyerCore"],
-            path: "Tests/MacKeyerCoreTests"
+            name: "MoriartyCoreTests",
+            dependencies: ["MoriartyCore"],
+            path: "Tests/MoriartyCoreTests"
         ),
     ]
 )

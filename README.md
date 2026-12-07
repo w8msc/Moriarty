@@ -3,7 +3,7 @@
 Send Morse code from typed text through a WinKeyer-compatible keyer (K1EL WinKeyer, K3NG, Mortty).
 There are two apps that do the same job:
 
-- **Mac** (SwiftUI, macOS 14 or later), named MacKeyer in the code.
+- **Mac** (SwiftUI, macOS 14 or later).
 - **Android** (Jetpack Compose, Android 8.0 / API 26 or later), connects to the keyer over USB OTG.
 
 > **Status:** neither app has been used with a real keyer yet. Tests run against software fakes that
@@ -41,9 +41,9 @@ There are two apps that do the same job:
 There is no Xcode project. Build and run from the repository root:
 
 ```sh
-swiftc -parse-as-library -o MacKeyer \
-  AppSettings.swift ContentView.swift MacKeyerApp.swift SerialPort.swift SettingsView.swift WinKeyer.swift
-./MacKeyer
+swiftc -parse-as-library -o Moriarty \
+  AppSettings.swift ContentView.swift MoriartyApp.swift SerialPort.swift SettingsView.swift WinKeyer.swift
+./Moriarty
 ```
 
 Run the tests (no hardware needed):
@@ -73,8 +73,8 @@ Since the keyer uses the phone's USB port, use wireless debugging to see logs wh
 | `WinKeyer.swift` | WinKeyer protocol and send queue (Mac) |
 | `SerialPort.swift` | Serial port access (Mac) |
 | `AppSettings.swift` | Saved settings and macros (Mac) |
-| `MacKeyerApp.swift`, `ContentView.swift`, `SettingsView.swift` | Mac interface |
-| `Tests/MacKeyerCoreTests/` | Mac tests, using a pseudo-terminal fake keyer |
+| `MoriartyApp.swift`, `ContentView.swift`, `SettingsView.swift` | Mac interface |
+| `Tests/MoriartyCoreTests/` | Mac tests, using a pseudo-terminal fake keyer |
 | `android/app/src/main/kotlin/com/w8msc/moriarty/` | Android app; `WinKeyer.kt` is a port of `WinKeyer.swift` |
 | `android/app/src/test/` | Android tests, including Robolectric |
 

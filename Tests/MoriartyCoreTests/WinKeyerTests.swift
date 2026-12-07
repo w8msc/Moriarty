@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacKeyerCore
+@testable import MoriartyCore
 
 @MainActor
 final class WinKeyerTests: XCTestCase {
@@ -279,7 +279,7 @@ final class WinKeyerTests: XCTestCase {
     }
 
     func testSettingsAreCheckedAndSaved() {
-        let suite = "MacKeyerTests-\(UUID().uuidString)"
+        let suite = "MoriartyTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)

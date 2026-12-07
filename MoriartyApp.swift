@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 
 @main
-struct MacKeyerApp: App {
+struct MoriartyApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 
     var body: some Scene {
-        Window("MacKeyer", id: "main") {
+        Window("Moriarty", id: "main") {
             ContentView(keyer: appDelegate.keyer, settings: appDelegate.settings)
         }
         .windowResizability(.contentMinSize)
