@@ -1,0 +1,275 @@
+#include "SettingsDialog.h"
+
+#include "AppSettings.h"
+#include "SerialPort.h"
+#include "WinKeyer.h"
+
+#include <QButtonGroup>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFontDatabase>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace {
+
+QLabel *problemLabel(const QString &text) {
+    auto *label = new QLabel(text);
+    label->setStyleSheet(QStringLiteral("color: #d03030"));
+    label->setWordWrap(true);
+    label->hide();
+    return label;
+}
+
+/// Radio buttons, one per choice, with the button's id as the value.
+QButtonGroup *choices(QBoxLayout *layout, const QList<std::pair<int, QString>> &options) {
+    auto *group = new QButtonGroup(layout);
+    for (const auto &[id, text] : options) {
+        auto *button = new QRadioButton(text);
+        group->addButton(button, id);
+        layout->addWidget(button);
+    }
+    return group;
+}
+
+}  // namespace
+
+SettingsDialog::SettingsDialog(AppSettings &settings, WinKeyer &keyer, QWidget *parent)
+    : QDialog(parent), settings(settings), keyer(keyer) {
+    setWindowTitle(QStringLiteral("Settings"));
+    auto *tabs = new QTabWidget;
+    tabs->addTab(generalTab(), QStringLiteral("General"));
+    tabs->addTab(macrosTab(), QStringLiteral("Macros"));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
+    auto *layout = new QVBoxLayout(this);
+    layout->addWidget(tabs);
+    layout->addWidget(buttons);
+    resize(560, 480);
+
+    QObject::connect(&keyer, &WinKeyer::stateChanged, this, &SettingsDialog::followKeyer);
+    QObject::connect(&settings, &AppSettings::changed, this, &SettingsDialog::showMacros);
+    followKeyer();
+}
+
+QWidget *SettingsDialog::generalTab() {
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+
+    auto *station = new QGroupBox(QStringLiteral("My station"));
+    auto *stationForm = new QFormLayout(station);
+    call = new QLineEdit;
+    grid = new QLineEdit;
+    callProblem = problemLabel(QStringLiteral("Not saved: use letters, digits and /"));
+    gridProblem = problemLabel(QStringLiteral("Not saved: use 4 or 6 characters, like EN82 or EN82AB"));
+    stationForm->addRow(QStringLiteral("My call"), call);
+    stationForm->addRow(QString(), callProblem);
+    stationForm->addRow(QStringLiteral("Grid square (optional)"), grid);
+    stationForm->addRow(QString(), gridProblem);
+    QObject::connect(call, &QLineEdit::textEdited, this,
+                     [this](const QString &text) { callProblem->setVisible(!settings.updateCall(text)); });
+    QObject::connect(grid, &QLineEdit::textEdited, this,
+                     [this](const QString &text) { gridProblem->setVisible(!settings.updateGrid(text)); });
+    layout->addWidget(station);
+
+    auto *keyerBox = new QGroupBox(QStringLiteral("Keyer"));
+    auto *keyerLayout = new QVBoxLayout(keyerBox);
+    lockedNote = new QLabel(QStringLiteral("Disconnect to change these."));
+    keyerLayout->addWidget(lockedNote);
+    auto *portRow = new QHBoxLayout;
+    port = new QComboBox;
+    port->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    lookAgain = new QPushButton(QStringLiteral("Look for keyers again"));
+    portRow->addWidget(new QLabel(QStringLiteral("Port")));
+    portRow->addWidget(port, 1);
+    portRow->addWidget(lookAgain);
+    keyerLayout->addLayout(portRow);
+    QObject::connect(lookAgain, &QPushButton::clicked, this, &SettingsDialog::refreshPorts);
+    QObject::connect(port, &QComboBox::activated, this, [this](int row) {
+        const QString path = port->itemData(row).toString();
+        if (!path.isEmpty()) settings.setPort(path);
+    });
+    keyerLayout->addWidget(new QLabel(QStringLiteral("Stop bits")));
+    stopBits = choices(keyerLayout, {{1, QStringLiteral("1 (Mortty)")}, {2, QStringLiteral("2 (K1EL WinKeyer)")}});
+    QObject::connect(stopBits, &QButtonGroup::idClicked, this,
+                     [this](int id) { settings.setTwoStopBits(id == 2); });
+    layout->addWidget(keyerBox);
+
+    auto *colorsBox = new QGroupBox(QStringLiteral("Appearance"));
+    auto *colorsLayout = new QHBoxLayout(colorsBox);
+    appearance = choices(colorsLayout, {{int(Appearance::System), QStringLiteral("System")},
+                                        {int(Appearance::Light), QStringLiteral("Light")},
+                                        {int(Appearance::Dark), QStringLiteral("Dark")}});
+    colorsLayout->addStretch();
+    QObject::connect(appearance, &QButtonGroup::idClicked, this,
+                     [this](int id) { settings.setAppearance(Appearance(id)); });
+    layout->addWidget(colorsBox);
+    layout->addStretch();
+    return page;
+}
+
+QWidget *SettingsDialog::macrosTab() {
+    auto *inside = new QWidget;
+    macroRows = new QGridLayout(inside);
+    macroRows->setColumnStretch(2, 1);
+    auto *scroll = new QScrollArea;
+    scroll->setWidget(inside);
+    scroll->setWidgetResizable(true);
+    showMacros();
+    return scroll;
+}
+
+void SettingsDialog::showEvent(QShowEvent *event) {
+    call->setText(settings.myCall());
+    grid->setText(settings.grid());
+    callProblem->hide();
+    gridProblem->hide();
+    stopBits->button(settings.twoStopBits() ? 2 : 1)->setChecked(true);
+    appearance->button(int(settings.appearance()))->setChecked(true);
+    refreshPorts();
+    QDialog::showEvent(event);
+}
+
+void SettingsDialog::refreshPorts() {
+    const QList<SerialPort::Info> found = SerialPort::availablePorts();
+    QString shown = settings.port();
+    if (shown.isEmpty() && !found.isEmpty()) shown = found.first().path;
+    port->clear();
+    if (shown.isEmpty()) port->addItem(QStringLiteral("No keyer found"));
+    const bool missing = std::none_of(found.begin(), found.end(),
+                                      [&](const SerialPort::Info &info) { return info.path == shown; });
+    if (!shown.isEmpty() && missing) port->addItem(shown + QStringLiteral(" (not found)"), shown);
+    for (const SerialPort::Info &info : found) port->addItem(info.name, info.path);
+    port->setCurrentIndex(std::max(0, port->findData(shown)));
+}
+
+void SettingsDialog::followKeyer() {
+    const KeyerState &state = keyer.state();
+    const bool idle = !state.isConnected && !state.isConnecting;
+    lockedNote->setVisible(!idle);
+    port->setEnabled(idle);
+    lookAgain->setEnabled(idle);
+    for (QAbstractButton *button : stopBits->buttons()) button->setEnabled(idle);
+}
+
+void SettingsDialog::showMacros() {
+    // Later, not now: this can run inside a click on one of these buttons.
+    while (QLayoutItem *item = macroRows->takeAt(0)) {
+        if (QWidget *widget = item->widget()) {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+    const QList<Macro> &macros = settings.macros();
+    for (int i = 0; i < macros.size(); ++i) {
+        const Macro &macro = macros[i];
+        auto *key = new QLabel(QStringLiteral("F%1").arg(i + 1));
+        key->setEnabled(false);
+        auto *label = new QLabel(macro.isEmpty() ? QString() : macro.label);
+        label->setMinimumWidth(60);
+        auto *text = new QLabel(macro.isEmpty() ? QStringLiteral("(empty)") : macro.message);
+        if (auto missing = macro.missing(settings.myCall(), settings.grid())) {
+            text->setText(text->text().toHtmlEscaped() +
+                          QStringLiteral("<br><span style='color:#d03030'>%1</span>").arg(*missing));
+            text->setTextFormat(Qt::RichText);
+        } else {
+            text->setTextFormat(Qt::PlainText);
+        }
+        auto *edit = new QPushButton(QStringLiteral("Edit…"));
+        edit->setAccessibleName(QStringLiteral("Edit macro %1").arg(i + 1));
+        QObject::connect(edit, &QPushButton::clicked, this, [this, i] {
+            MacroEditor editor(settings, i, this);
+            editor.exec();
+        });
+        macroRows->addWidget(key, i, 0);
+        macroRows->addWidget(label, i, 1);
+        macroRows->addWidget(text, i, 2);
+        macroRows->addWidget(edit, i, 3);
+    }
+    macroRows->setRowStretch(int(macros.size()), 1);
+}
+
+MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
+    : QDialog(parent), settings(settings), index(index) {
+    setWindowTitle(QStringLiteral("Macro %1").arg(index + 1));
+    const Macro &old = settings.macros()[index];
+    label = new QLineEdit(old.label);
+    label->setMaxLength(Macro::maxLabel);
+    message = new QLineEdit(old.message);
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    message->setFont(mono);
+    problem = problemLabel(QString());
+    preview = new QLabel;
+    preview->setWordWrap(true);
+    preview->setEnabled(false);
+
+    auto *form = new QFormLayout;
+    form->addRow(QStringLiteral("Label"), label);
+    form->addRow(QStringLiteral("Message"), message);
+    auto *tags = new QHBoxLayout;
+    tags->addWidget(new QLabel(QStringLiteral("Insert:")));
+    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::tx}) {
+        auto *button = new QPushButton(tag);
+        button->setAutoDefault(false);
+        QObject::connect(button, &QPushButton::clicked, this, [this, tag] { insert(tag); });
+        tags->addWidget(button);
+    }
+    tags->addStretch();
+    form->addRow(QString(), tags);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    save = buttons->button(QDialogButtonBox::Save);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        this->settings.updateMacro(this->index, {label->text().trimmed(), message->text()});
+        accept();
+    });
+
+    auto *layout = new QVBoxLayout(this);
+    layout->addLayout(form);
+    layout->addWidget(problem);
+    layout->addWidget(preview);
+    layout->addWidget(buttons);
+    setMinimumWidth(480);
+
+    QObject::connect(label, &QLineEdit::textChanged, this, &MacroEditor::check);
+    QObject::connect(message, &QLineEdit::textChanged, this, &MacroEditor::check);
+    check();
+}
+
+void MacroEditor::insert(const QString &tag) {
+    // <TX> only works at the end, so that's where it goes.
+    if (tag == Macro::tx) message->end(false);
+    message->insert(tag);
+    message->setFocus();
+}
+
+void MacroEditor::check() {
+    const Macro macro{label->text().trimmed(), message->text()};
+    std::optional<QString> issue = macro.problem();
+    if (!issue && !macro.isEmpty() && macro.label.isEmpty()) issue = QStringLiteral("Enter a label.");
+    problem->setText(issue.value_or(QString()));
+    problem->setVisible(issue.has_value());
+    save->setEnabled(!issue);
+
+    QString text;
+    if (macro.isEmpty()) {
+        text = QStringLiteral("Empty: the button does nothing.");
+    } else if (auto missing = macro.missing(settings.myCall(), settings.grid())) {
+        text = *missing;
+    } else {
+        text = (macro.sends() ? QStringLiteral("Sends now: ") : QStringLiteral("Fills the box: ")) +
+               macro.expand(settings.myCall(), settings.grid()).toUpper();
+    }
+    preview->setText(text);
+}

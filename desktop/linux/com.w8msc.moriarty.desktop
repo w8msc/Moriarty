@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Moriarty
+Comment=Send Morse code through a WinKeyer-compatible keyer
+Exec=moriarty
+Terminal=false
+Categories=HamRadio;Network;

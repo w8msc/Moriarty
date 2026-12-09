@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.21)
+project(Moriarty VERSION 0.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# 6.8 is the first with a light/dark switch (QStyleHints::setColorScheme).
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets SerialPort Test)
+
+# Everything but the windows, so the tests can use it.
+add_library(moriarty_core STATIC
+    src/WinKeyer.cpp src/WinKeyer.h
+    src/Macros.cpp src/Macros.h
+    src/AppSettings.cpp src/AppSettings.h
+    src/SerialPort.cpp src/SerialPort.h
+)
+target_include_directories(moriarty_core PUBLIC src)
+target_link_libraries(moriarty_core PUBLIC Qt6::Core Qt6::SerialPort)
+target_compile_options(moriarty_core PUBLIC -Wall -Wextra)
+
+add_executable(Moriarty MACOSX_BUNDLE
+    src/main.cpp
+    src/MainWindow.cpp src/MainWindow.h
+    src/SendButton.cpp src/SendButton.h
+    src/SettingsDialog.cpp src/SettingsDialog.h
+)
+target_compile_definitions(Moriarty PRIVATE MORIARTY_VERSION="${PROJECT_VERSION}")
+target_link_libraries(Moriarty PRIVATE moriarty_core Qt6::Widgets)
+set_target_properties(Moriarty PROPERTIES
+    OUTPUT_NAME moriarty
+    MACOSX_BUNDLE_BUNDLE_NAME Moriarty
+    MACOSX_BUNDLE_GUI_IDENTIFIER com.w8msc.moriarty
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+)
+if(APPLE)
+    set_target_properties(Moriarty PROPERTIES OUTPUT_NAME Moriarty)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS Moriarty BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES linux/com.w8msc.moriarty.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()
+
+enable_testing()
+foreach(name WinKeyerTest MacroTest SettingsTest SerialPortTest)
+    add_executable(${name} tests/${name}.cpp)
+    target_link_libraries(${name} PRIVATE moriarty_core Qt6::Test)
+    add_test(NAME ${name} COMMAND ${name})
+endforeach()
+# The pseudo-terminal used as a fake keyer.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(SerialPortTest PRIVATE util)
+endif()
