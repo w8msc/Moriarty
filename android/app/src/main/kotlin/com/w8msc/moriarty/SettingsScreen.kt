@@ -46,6 +46,10 @@ fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> 
         Heading("Keyer")
         KeyerSettings(controller, idle = !state.isConnected && !state.isConnecting)
 
+        Heading("Appearance")
+        Choices(Appearance.entries.map { it to it.label }, settings.appearance, enabled = true,
+            settings::updateAppearance)
+
         Heading("Macros")
         settings.macros.forEachIndexed { index, macro ->
             Row(
@@ -113,14 +117,21 @@ private fun KeyerSettings(controller: KeyerController, idle: Boolean) {
         }
     }
     Text("Stop bits")
-    for ((two, label) in listOf(false to "1 (Mortty)", true to "2 (K1EL WinKeyer)")) {
+    Choices(listOf(false to "1 (Mortty)", true to "2 (K1EL WinKeyer)"), settings.twoStopBits, idle,
+        settings::updateStopBits)
+}
+
+/** A group of radio buttons. */
+@Composable
+private fun <T> Choices(options: List<Pair<T, String>>, chosen: T, enabled: Boolean, choose: (T) -> Unit) {
+    for ((value, label) in options) {
         Row(
             Modifier.fillMaxWidth().selectable(
-                settings.twoStopBits == two, enabled = idle, role = Role.RadioButton,
-            ) { settings.updateStopBits(two) }.padding(vertical = 4.dp),
+                chosen == value, enabled = enabled, role = Role.RadioButton,
+            ) { choose(value) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(settings.twoStopBits == two, null, enabled = idle)
+            RadioButton(chosen == value, null, enabled = enabled)
             Text(label, Modifier.padding(start = 8.dp))
         }
     }

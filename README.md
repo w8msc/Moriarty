@@ -1,12 +1,13 @@
 # Moriarty
 
 Send Morse code from typed text through a WinKeyer-compatible keyer (K1EL WinKeyer, K3NG, Mortty).
-There are two apps that do the same job:
+The apps that do the same job:
 
-- **Mac** (SwiftUI, macOS 14 or later).
+- **Desktop** (Qt 6.8 or later, C++), for Linux and the Mac, in `desktop/`.
 - **Android** (Jetpack Compose, Android 8.0 / API 26 or later), connects to the keyer over USB OTG.
+- **Mac** (SwiftUI, macOS 14 or later), in the top folder. The desktop app is meant to replace it.
 
-> **Status:** neither app has been used with a real keyer yet. Tests run against software fakes that
+> **Status:** no app has been used with a real keyer yet. Tests run against software fakes that
 > do not emulate keyer firmware. Try it into a dummy load first.
 
 ## Features
@@ -34,9 +35,43 @@ There are two apps that do the same job:
 | ⌥↑ / ⌥↓ | Speed up / down |
 | Esc | Stop |
 
+### Desktop shortcuts
+
+| Key | Action |
+| --- | --- |
+| Ctrl+K (⌘K on the Mac) | Connect / Disconnect |
+| Ctrl+, (⌘, on the Mac) | Settings |
+| Ctrl+Q (⌘Q on the Mac) | Exit |
+| F1-F10 | Macros |
+| Alt+↑ / Alt+↓ | Speed up / down |
+| Esc | Stop |
+
 ## Building
 
-### Mac
+### Desktop (Linux and Mac)
+
+Needs CMake, a C++20 compiler and Qt 6.8 or later with the Serial Port module.
+
+- Debian 13 (tested; it has Qt 6.8) and other Debian-based systems with Qt 6.8 or later:
+  `sudo apt install cmake g++ qt6-base-dev qt6-serialport-dev`. Check your release's Qt version first;
+  older ones, such as Ubuntu 24.04, have Qt 6.4.
+- Mac: `brew install cmake qt`
+
+```sh
+cd desktop
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # on a Mac, add -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
+cmake --build build
+cd build && ctest                                # tests, no hardware needed
+```
+
+Run it with `./build/moriarty` on Linux, or `open build/Moriarty.app` on a Mac. On Linux,
+`sudo cmake --install build` also adds it to the applications menu.
+
+On Linux you need permission to use the keyer's port: add yourself to the `dialout` group
+(`uucp` on Arch) with `sudo usermod -aG dialout $USER`, then log out and back in. Keyers show up as
+`/dev/ttyACM0` or `/dev/ttyUSB0`.
+
+### Mac (SwiftUI)
 
 There is no Xcode project. Build and run from the repository root:
 
@@ -77,14 +112,20 @@ Since the keyer uses the phone's USB port, use wireless debugging to see logs wh
 | `Tests/MoriartyCoreTests/` | Mac tests, using a pseudo-terminal fake keyer |
 | `android/app/src/main/kotlin/com/w8msc/moriarty/` | Android app; `WinKeyer.kt` is a port of `WinKeyer.swift` |
 | `android/app/src/test/` | Android tests, including Robolectric |
+| `desktop/src/` | Desktop app; `WinKeyer.cpp` and `Macros.cpp` are ports of the Android `WinKeyer.kt` and `Macros.kt` |
+| `desktop/tests/` | Desktop tests, including a pseudo-terminal fake keyer |
 
-`WinKeyer.kt` and `WinKeyer.swift`, and `Macros.kt` and `AppSettings.swift`, share logic; change them together.
+The keyer and macro logic exists in each app and must be changed in all of them together: `WinKeyer.cpp`,
+`WinKeyer.kt` and `WinKeyer.swift`; `Macros.cpp`, `Macros.kt` and `AppSettings.swift`.
 
 ## Known issues
 
 - Radio 1 / Radio 2 follow K3NG's port mapping, which is the reverse of the K1EL WinKeyer 2 datasheet.
   On a K1EL keyer they may key the opposite jacks.
 - If the app crashes or is killed while sending, the keyer may finish sending its buffered text.
+- The desktop app switches the port away from 1200 baud before closing it, so that a Mortty v5 isn't
+  rebooted into its bootloader when DTR drops. Whether the Mortty needs this is unconfirmed, and the
+  Mac (SwiftUI) app doesn't do it.
 - Mortty v5 (RP2040) on Android: the connection order may reboot it into its bootloader. Don't connect
   a v5 with the current Android build.
 - Mortty v4 (Arduino Nano) on Android: it may reset on connect and miss the start-up command.

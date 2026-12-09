@@ -115,6 +115,17 @@ class AppTest {
         assertEquals(Macro("HI", "HI OM"), AppSettings(prefs).macros[9])
     }
 
+    @Test fun appearanceIsChosenAndSaved() {
+        assertEquals(Appearance.SYSTEM, controller.settings.appearance)
+        menu("Settings")
+        rule.onNodeWithText("Dark").performScrollTo().performClick()
+        assertEquals(Appearance.DARK, controller.settings.appearance)
+        val prefs = rule.activity.getSharedPreferences("settings", 0)
+        assertEquals(Appearance.DARK, AppSettings(prefs).appearance)
+        rule.onNodeWithText("Light").performScrollTo().performClick()
+        assertEquals(Appearance.LIGHT, AppSettings(prefs).appearance)
+    }
+
     @Test fun leavingTheAppReleasesTheKey() {
         connect()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)

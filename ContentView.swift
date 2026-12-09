@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @Bindable var keyer: WinKeyer
@@ -24,6 +25,7 @@ struct ContentView: View {
         .padding()
         .frame(minWidth: 620, minHeight: 400)
         .onAppear { keyer.refreshPorts() }
+        .onChange(of: settings.appearance, initial: true) { apply(settings.appearance) }
         .onChange(of: keyer.isConnected) {
             if keyer.isConnected { inputFocused = true }
         }
@@ -52,9 +54,19 @@ struct ContentView: View {
             }
             .keyboardShortcut("k", modifiers: .command)
 
-            SettingsLink { Image(systemName: "gearshape") }
-                .help("Settings (Command-comma)")
-                .accessibilityLabel("Settings")
+            Menu {
+                SettingsLink { Text("Settings") }
+                Button("About Moriarty") { showAboutPanel() }
+                Divider()
+                Button("Exit") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Menu")
+            .accessibilityLabel("Menu")
         }
     }
 

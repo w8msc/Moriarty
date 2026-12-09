@@ -70,6 +70,13 @@ struct Macro: Equatable {
     }
 }
 
+/// Light or dark colors, or whichever the system uses.
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    var label: String { rawValue.capitalized }
+}
+
 /// Everything the user sets, saved as it changes.
 @MainActor
 @Observable
@@ -82,6 +89,7 @@ final class AppSettings {
     var twoStopBits: Bool { didSet { defaults.set(twoStopBits, forKey: "twoStopBits") } }
     /// The chosen port, kept even while it's unplugged.
     var port: String? { didSet { defaults.set(port, forKey: "port") } }
+    var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -89,6 +97,7 @@ final class AppSettings {
         grid = defaults.string(forKey: "grid") ?? ""
         twoStopBits = defaults.bool(forKey: "twoStopBits")
         port = defaults.string(forKey: "port")
+        appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         macros = Macro.starters.enumerated().map { index, starter in
             Macro(label: defaults.string(forKey: "macroLabel\(index)") ?? starter.label,
                   message: defaults.string(forKey: "macroMessage\(index)") ?? starter.message)

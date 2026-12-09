@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 /** The USB identity of a keyer. Android's device path changes on every replug, so it isn't used. */
 data class SavedKeyer(val vendor: Int, val product: Int, val serial: String?, val name: String)
 
+/** Light or dark colors, or whichever the system uses. */
+enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
 /** Everything the user sets, saved as it changes. Use it from the main thread. */
 class AppSettings(private val prefs: SharedPreferences) {
     var myCall by mutableStateOf(prefs.getString("myCall", "")!!)
@@ -23,6 +26,10 @@ class AppSettings(private val prefs: SharedPreferences) {
             prefs.getInt("keyerVendor", 0), prefs.getInt("keyerProduct", 0),
             prefs.getString("keyerSerial", null), prefs.getString("keyerName", "")!!,
         )
+    )
+        private set
+    var appearance by mutableStateOf(
+        Appearance.entries.find { it.name == prefs.getString("appearance", null) } ?: Appearance.SYSTEM
     )
         private set
     private val savedMacros = mutableStateListOf<Macro>().apply {
@@ -55,6 +62,11 @@ class AppSettings(private val prefs: SharedPreferences) {
     fun updateStopBits(two: Boolean) {
         twoStopBits = two
         prefs.edit().putBoolean("twoStopBits", two).apply()
+    }
+
+    fun updateAppearance(value: Appearance) {
+        appearance = value
+        prefs.edit().putString("appearance", value.name).apply()
     }
 
     fun updateKeyer(value: SavedKeyer) {

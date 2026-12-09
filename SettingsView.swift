@@ -54,6 +54,12 @@ private struct GeneralSettings: View {
                 }
                 .disabled(!idle)
             }
+            Section("Appearance") {
+                Picker("Colors", selection: $settings.appearance) {
+                    ForEach(Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
         }
         .formStyle(.grouped)
         .onAppear {

@@ -4,3 +4,6 @@ DerivedData/
 build/
 .build/
 *.xcuserstate
+
+# Mac app built with swiftc
+/Moriarty

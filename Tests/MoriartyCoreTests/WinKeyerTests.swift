@@ -290,6 +290,8 @@ final class WinKeyerTests: XCTestCase {
         XCTAssertFalse(settings.updateGrid("FN31P"))
         settings.twoStopBits = true
         settings.port = "/dev/cu.usbmodem1"
+        XCTAssertEqual(settings.appearance, .system)
+        settings.appearance = .dark
         settings.updateMacro(9, Macro(label: "HI", message: "HI OM"))
 
         let again = AppSettings(defaults: defaults)
@@ -297,6 +299,7 @@ final class WinKeyerTests: XCTestCase {
         XCTAssertEqual(again.grid, "FN31PR")
         XCTAssertTrue(again.twoStopBits)
         XCTAssertEqual(again.port, "/dev/cu.usbmodem1")
+        XCTAssertEqual(again.appearance, .dark)
         XCTAssertEqual(again.macros[9], Macro(label: "HI", message: "HI OM"))
         XCTAssertEqual(again.macros[0], Macro.starters[0])
     }
