@@ -53,7 +53,7 @@ final class WinKeyerTests: XCTestCase {
         await start(keyer, fake)
         fake.clear()
         fake.send([23])
-        await wait("configuration") { fake.received.count == 7 }
+        await wait("configuration") { fake.received.count == 11 }
         fake.clear()
         return (fake, keyer)
     }
@@ -65,9 +65,8 @@ final class WinKeyerTests: XCTestCase {
         await start(keyer, fake)
         fake.clear()
         fake.send([23])
-        await wait("configuration") { fake.received.count == 7 }
-        // Pin config value 0x07 is the current Radio 1 mapping, unconfirmed on hardware.
-        XCTAssertEqual(fake.received, [0x0E, 0x04, 0x02, 25, 0x09, 0x07, 0x15])
+        await wait("configuration") { fake.received.count == 11 }
+        XCTAssertEqual(fake.received, [0x0E, 0x04, 0x02, 25, 0x05, 5, 35, 0, 0x09, 0x07, 0x15])
         XCTAssertEqual(keyer.firmwareVersion, 23)
     }
 
@@ -187,6 +186,39 @@ final class WinKeyerTests: XCTestCase {
         keyer.radio = 2
         await wait("ordered bytes") { fake.received.suffix(5) == [0x0A, 0x0B, 0, 0x09, 0x0B] }
         XCTAssertEqual(keyer.queuedCount, 0)
+    }
+
+    func testSpeedKnobSetsTheSpeed() async {
+        let (fake, keyer) = await connected()
+        fake.send([0x80])  // fully down
+        await wait("lowest") { keyer.wpm == 5 }
+        fake.send([0xA3])  // fully up
+        await wait("highest") { keyer.wpm == 40 }
+        fake.send([0xA3, 0xBF])  // no change, then out of range: nothing to send
+        await nap(0.1)
+        XCTAssertEqual(keyer.wpm, 40)
+        XCTAssertEqual(fake.received, [2, 5, 2, 40])
+        XCTAssertEqual(keyer.sentText, "")
+        keyer.wpm = 55  // the app can still go past the knob
+        XCTAssertEqual(keyer.wpm, 55)
+    }
+
+    func testKnobMovesByTheInterval() async {
+        let (fake, keyer) = await connected()
+        fake.send((5...40).map { 0x80 | UInt8($0 - 5) })
+        await wait("steps up") {
+            fake.received == ([5] + stride(from: 6, through: 40, by: 2)).flatMap { [2, UInt8($0)] }
+        }
+        fake.send([20, 21, 20, 19, 20, 21].map { 0x80 | ($0 - 5) })
+        await wait("20") { keyer.wpm == 20 }
+        await nap(0.1)
+        XCTAssertEqual(keyer.wpm, 20)
+        keyer.wpm = 33
+        fake.send([0x80 | (19 - 5)])  // a nudge doesn't undo a speed set in the app
+        await nap(0.1)
+        XCTAssertEqual(keyer.wpm, 33)
+        fake.send([0x80 | (22 - 5)])
+        await wait("22") { keyer.wpm == 22 }
     }
 
     // MARK: - Failures

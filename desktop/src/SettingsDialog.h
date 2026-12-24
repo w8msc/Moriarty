@@ -9,7 +9,9 @@ class QComboBox;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
+class QPlainTextEdit;
 class QPushButton;
+class QSpinBox;
 class QWidget;
 
 class SettingsDialog : public QDialog {
@@ -27,6 +29,7 @@ private:
     void refreshPorts();
     void followKeyer();
     void showMacros();
+    void showKnob();
 
     AppSettings &settings;
     WinKeyer &keyer;
@@ -38,6 +41,9 @@ private:
     QComboBox *port;
     QPushButton *lookAgain;
     QButtonGroup *stopBits;
+    QSpinBox *knobLowest;
+    QSpinBox *knobHighest;
+    QSpinBox *knobInterval;
     QButtonGroup *appearance;
     QGridLayout *macroRows;
 };
@@ -56,7 +62,7 @@ private:
     AppSettings &settings;
     int index;
     QLineEdit *label;
-    QLineEdit *message;
+    QPlainTextEdit *message;
     QLabel *problem;
     QLabel *preview;
     QPushButton *save;

@@ -71,6 +71,11 @@ public:
     /// Stops sending right away and throws away everything queued.
     void abort();
     void setWpm(int wpm);
+    /// The speeds at the two ends of the keyer's speed knob, in WPM. K1EL only documents 32
+    /// steps, so a genuine WinKeyer may not reach the top of a wider range.
+    void setKnobRange(int lowest, int highest);
+    /// How far apart the knob's speeds are, in WPM. Used from the next time it's turned.
+    void setKnobInterval(int interval);
     void setRadio(int radio);
     void clearSentText();
 
@@ -94,9 +99,11 @@ private:
     bool write(std::initializer_list<int> values);
     void configure();
     void sendSpeed();
+    void sendKnobRange();
     void sendPinConfig();
     void pump();
     void handleStatus(int byte);
+    void handleSpeedPot(int byte);
     void handleEcho(int byte);
     void connectionLost();
     void teardown(bool discardingOutput = false);
@@ -108,6 +115,11 @@ private:
     std::deque<char> inFlight;
     /// Total length of the text being sent, in dits. Zero when none is.
     int batchLength = 0;
+    int knobLowest = 5;
+    int knobHighest = 40;
+    int knobInterval = 2;
+    /// The speed last set by the knob. Empty until it reports after connecting or a new range.
+    std::optional<int> knobSpeed;
     bool xoff = false;
     bool paddleBreakIn = false;
     std::function<void()> cancelConnectTimeout;

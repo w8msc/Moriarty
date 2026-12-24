@@ -11,9 +11,19 @@ private slots:
     void expandsFieldsAndDropsTx() {
         const Macro macro{"CQ", "CQ DE <MYCALL> <grid><TX> "};
         QVERIFY(macro.sends());
-        QCOMPARE(macro.expand("W1AW", "FN31"), QString("CQ DE W1AW FN31"));
+        QCOMPARE(macro.expand("W1AW", "FN31", 1), QString("CQ DE W1AW FN31"));
         QVERIFY(!Macro({"A", "NAME "}).sends());
-        QCOMPARE(Macro({"A", "NAME "}).expand("", ""), QString("NAME "));
+        QCOMPARE(Macro({"A", "NAME "}).expand("", "", 1), QString("NAME "));
+    }
+
+    void numbersQsos() {
+        const Macro exchange{"EXCH", "5NN # #<TX>"};
+        QCOMPARE(exchange.expand("", "", 7), QString("5NN 007 007"));
+        QCOMPARE(exchange.expand("", "", 1234), QString("5NN 1234 1234"));
+        QVERIFY(!exchange.countsQso());
+        const Macro thanks{"TU", "TU <next>DE <MYCALL><TX>"};
+        QVERIFY(thanks.countsQso());
+        QCOMPARE(thanks.expand("W1AW", "", 7), QString("TU DE W1AW"));
     }
 
     void blankFieldsBlockOnlyMacrosThatUseThem() {
@@ -23,9 +33,9 @@ private slots:
     }
 
     void rejectsBadTags() {
-        for (const char *bad : {"<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "CQ#"})
+        for (const char *bad : {"<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "CQ*", "TU <NEXT>"})
             QVERIFY2(Macro({"A", bad}).problem(), bad);
-        for (const char *good : {"", "<TX>", "cq <mycall><tx>", "CQ <GRID> "})
+        for (const char *good : {"", "<TX>", "cq <mycall><tx>", "CQ <GRID> ", "5NN #", "TU <next><TX>"})
             QVERIFY2(!Macro({"A", good}).problem(), good);
     }
 

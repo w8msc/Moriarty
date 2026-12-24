@@ -31,7 +31,7 @@ class AppTest {
 
     private fun connect() {
         controller.post { it.connect(port); it.onData(port, byteArrayOf(23)) }
-        rule.waitUntil(5000) { controller.state.value.isConnected && received.size == 9 }
+        rule.waitUntil(5000) { controller.state.value.isConnected && received.size == 13 }
         received.clear()
     }
 

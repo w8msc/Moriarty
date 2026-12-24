@@ -1,6 +1,7 @@
 package com.w8msc.moriarty
 
 import java.text.BreakIterator
+import kotlin.math.abs
 
 /** A serial connection. */
 interface KeyerPort {
@@ -52,6 +53,8 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     private var batchLength = 0
     private var xoff = false
     private var paddleBreakIn = false
+    /** The speed last set by the knob. Null until it reports after connecting. */
+    private var knobSpeed: Int? = null
     private var cancelConnectTimeout: (() -> Unit)? = null
 
     // Connecting
@@ -157,7 +160,7 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
             }
             when (byte and 0xC0) {
                 0xC0 -> handleStatus(byte)
-                0x80 -> {}  // speed pot reading; not used yet
+                0x80 -> handleSpeedPot(byte)
                 else -> handleEcho(byte)
             }
         }
@@ -193,6 +196,8 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     private fun configure() {
         write(SET_MODE, SERIAL_ECHO)
         sendSpeed()
+        knobSpeed = null
+        write(SETUP_SPEED_POT, POT_LOWEST, POT_RANGE, 0)
         sendPinConfig()
         write(REQUEST_STATUS)
     }
@@ -226,6 +231,27 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
         if (!busy) inFlight.clear()  // when the keyer goes idle, nothing is left inside it
         state = state.copy(isBusy = busy)
         pump()
+    }
+
+    /**
+     * The speed knob was turned. The keyer only reports it; the speed is ours to set. It moves to
+     * multiples of the interval, plus the ends of its range, so that it isn't too sensitive.
+     */
+    private fun handleSpeedPot(byte: Int) {
+        val highest = POT_LOWEST + POT_RANGE
+        val exact = (POT_LOWEST + (byte and 0x3F)).coerceAtMost(highest)
+        val atEnd = exact == POT_LOWEST || exact == highest
+        val nearest = (exact + POT_INTERVAL / 2) / POT_INTERVAL * POT_INTERVAL
+        val wpm = if (atEnd) exact else nearest.coerceIn(POT_LOWEST, highest)
+        val last = knobSpeed
+        if (wpm == last) return  // keep a speed set in the app until the knob really moves
+        if (last != null && !atEnd) {
+            // Turn a little past halfway to the next speed, so it can't flicker between two.
+            val needed = minOf(POT_INTERVAL, POT_INTERVAL / 2 + 2, abs(wpm - last))
+            if (abs(exact - last) < needed) return
+        }
+        knobSpeed = wpm
+        if (wpm != state.wpm) setWpm(wpm)
     }
 
     private fun handleEcho(byte: Int) {
@@ -266,6 +292,7 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
         private const val HOST_OPEN = 0x02
         private const val HOST_CLOSE = 0x03
         private const val SET_SPEED = 0x02
+        private const val SETUP_SPEED_POT = 0x05
         private const val PIN_CONFIG = 0x09
         private const val CLEAR_BUFFER = 0x0A
         private const val KEY_IMMEDIATE = 0x0B
@@ -273,6 +300,15 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
         private const val REQUEST_STATUS = 0x15
         /** Iambic B with serial echo. Paddle echo stays off: it would be counted against inFlight. */
         private const val SERIAL_ECHO = 0x04
+
+        /**
+         * The speed knob's lowest speed and how far it goes above that: 5 to 40 WPM. K1EL only
+         * documents 32 steps, so a genuine WinKeyer may not reach the top.
+         */
+        private const val POT_LOWEST = 5
+        private const val POT_RANGE = 35
+        /** How far apart the knob's speeds are, in WPM. */
+        private const val POT_INTERVAL = 2
         private val VERSIONS = 10..31
 
         private const val SENDABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./?=+-,'\"():;@"

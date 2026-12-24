@@ -78,6 +78,18 @@ class WinKeyerTest : public QObject {
     }
     const KeyerState &state() { return keyer->state(); }
 
+    /// The speeds seen while turning the knob from one end to the other and back.
+    QList<int> sweep(int lowest, int highest) {
+        QList<int> speeds;
+        auto turnTo = [&](int exact) {
+            reply({0x80 | (exact - lowest)});
+            if (speeds.isEmpty() || speeds.last() != state().wpm) speeds << state().wpm;
+        };
+        for (int exact = lowest; exact <= highest; ++exact) turnTo(exact);
+        for (int exact = highest; exact >= lowest; --exact) turnTo(exact);
+        return speeds;
+    }
+
 private slots:
     void init() {
         clock = std::make_unique<Clock>();
@@ -91,7 +103,7 @@ private slots:
         port->received.clear();
         reply({23});
         // Pin config 0x07 is the current Radio 1 mapping, unconfirmed on hardware.
-        QCOMPARE(port->received, bytes({0x0E, 0x04, 0x02, 25, 0x09, 0x07, 0x15}));
+        QCOMPARE(port->received, bytes({0x0E, 0x04, 0x02, 25, 0x05, 5, 35, 0, 0x09, 0x07, 0x15}));
         QCOMPARE(state().firmwareVersion, 23);
     }
 
@@ -222,6 +234,80 @@ private slots:
         keyer->setWpm(99);
         keyer->setWpm(1);
         QCOMPARE(port->received, bytes({2, 60, 2, 5}));
+    }
+
+    void speedKnobSetsTheSpeed() {
+        connected();
+        reply({0x80});  // fully down
+        QCOMPARE(state().wpm, 5);
+        reply({0xA3});  // fully up
+        QCOMPARE(state().wpm, 40);
+        reply({0xA3});  // no change, nothing to send
+        reply({0xBF});  // out of range
+        QCOMPARE(state().wpm, 40);
+        QCOMPARE(port->received, bytes({2, 5, 2, 40}));
+        QVERIFY(state().sentText.isEmpty());
+        keyer->setWpm(55);  // the app can still go past the knob
+        QCOMPARE(state().wpm, 55);
+    }
+
+    void knobMovesByTheInterval_data() {
+        QTest::addColumn<int>("interval");
+        QTest::addColumn<int>("lowest");
+        QTest::addColumn<int>("highest");
+        QTest::addColumn<QList<int>>("up");
+        QTest::newRow("1") << 1 << 5 << 10 << bytes({5, 6, 7, 8, 9, 10});
+        QTest::newRow("2") << 2 << 5 << 40
+                           << bytes({5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40});
+        QTest::newRow("3") << 3 << 5 << 20 << bytes({5, 6, 9, 12, 15, 18, 20});
+        QTest::newRow("4") << 4 << 5 << 22 << bytes({5, 8, 12, 16, 20, 22});
+        QTest::newRow("5") << 5 << 5 << 40 << bytes({5, 10, 15, 20, 25, 30, 35, 40});
+        QTest::newRow("uneven ends") << 5 << 12 << 33 << bytes({12, 15, 20, 25, 30, 33});
+    }
+
+    void knobMovesByTheInterval() {
+        QFETCH(int, interval);
+        QFETCH(int, lowest);
+        QFETCH(int, highest);
+        QFETCH(QList<int>, up);
+        connected();
+        keyer->setKnobInterval(interval);
+        keyer->setKnobRange(lowest, highest);
+        QList<int> expected = up;
+        for (qsizetype i = up.size() - 2; i >= 0; --i) expected << up[i];
+        QCOMPARE(sweep(lowest, highest), expected);
+    }
+
+    void knobIgnoresSmallMoves() {
+        connected();  // the interval is 2 unless set
+        auto turnTo = [&](int exact) { reply({0x80 | (exact - 5)}); };
+        turnTo(20);
+        for (int exact : {21, 20, 19, 20, 21}) turnTo(exact);
+        QCOMPARE(state().wpm, 20);
+        keyer->setWpm(33);
+        turnTo(19);  // a nudge doesn't undo a speed set in the app
+        QCOMPARE(state().wpm, 33);
+        turnTo(22);
+        QCOMPARE(state().wpm, 22);
+        keyer->setKnobInterval(5);
+        turnTo(20);
+        for (int exact : {22, 23, 22, 23, 18, 17}) turnTo(exact);  // near the halfway points
+        QCOMPARE(state().wpm, 20);
+    }
+
+    void knobRangeCanChange() {
+        keyer->setKnobRange(15, 30);
+        QVERIFY(port->received.isEmpty());  // not connected yet
+        keyer->connectTo(port);
+        reply({23});
+        QCOMPARE(port->received.mid(6, 4), bytes({0x05, 15, 15, 0}));
+        port->received.clear();
+        keyer->setKnobRange(15, 30);  // no change
+        QVERIFY(port->received.isEmpty());
+        keyer->setKnobRange(20, 50);
+        QCOMPARE(port->received, bytes({0x05, 20, 30, 0}));
+        reply({0x8A});
+        QCOMPARE(state().wpm, 30);
     }
 
     void failedSendDisconnects() {

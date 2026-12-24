@@ -50,7 +50,7 @@ class WinKeyerTest {
         keyer.connect(port)
         port.expect(0, 2)
         reply(23)
-        port.expect(0x0E, 0x04, 0x02, 25, 0x09, 0x07, 0x15)
+        port.expect(0x0E, 0x04, 0x02, 25, 0x05, 5, 35, 0, 0x09, 0x07, 0x15)
         assertEquals(23, keyer.state.firmwareVersion)
     }
 
@@ -181,6 +181,41 @@ class WinKeyerTest {
         keyer.setWpm(99)
         keyer.setWpm(1)
         port.expect(2, 60, 2, 5)
+    }
+
+    @Test fun speedKnobSetsTheSpeed() {
+        connected()
+        reply(0x80)  // fully down
+        assertEquals(5, keyer.state.wpm)
+        reply(0xA3)  // fully up
+        assertEquals(40, keyer.state.wpm)
+        reply(0xA3)  // no change, nothing to send
+        reply(0xBF)  // out of range
+        assertEquals(40, keyer.state.wpm)
+        port.expect(2, 5, 2, 40)
+        assertEquals("", keyer.state.sentText)
+        keyer.setWpm(55)  // the app can still go past the knob
+        assertEquals(55, keyer.state.wpm)
+    }
+
+    @Test fun knobMovesByTheInterval() {
+        connected()
+        val speeds = mutableListOf<Int>()
+        fun turnTo(exact: Int) {
+            reply(0x80 or (exact - 5))
+            if (speeds.lastOrNull() != keyer.state.wpm) speeds += keyer.state.wpm
+        }
+        for (exact in 5..40) turnTo(exact)
+        for (exact in 40 downTo 5) turnTo(exact)
+        val up = listOf(5) + (6..40 step 2)
+        assertEquals(up + up.reversed().drop(1), speeds)
+        for (exact in listOf(20, 21, 20, 19, 20, 21)) turnTo(exact)
+        assertEquals(20, keyer.state.wpm)
+        keyer.setWpm(33)
+        turnTo(19)  // a nudge doesn't undo a speed set in the app
+        assertEquals(33, keyer.state.wpm)
+        turnTo(22)
+        assertEquals(22, keyer.state.wpm)
     }
 
     @Test fun failedSendDisconnects() {

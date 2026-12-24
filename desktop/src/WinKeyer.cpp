@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QTextBoundaryFinder>
 #include <algorithm>
+#include <cstdlib>
 
 namespace {
 
@@ -12,6 +13,7 @@ constexpr int admin = 0x00;
 constexpr int hostOpen = 0x02;
 constexpr int hostClose = 0x03;
 constexpr int setSpeed = 0x02;
+constexpr int setupSpeedPot = 0x05;
 constexpr int pinConfig = 0x09;
 constexpr int clearBuffer = 0x0A;
 constexpr int keyImmediate = 0x0B;
@@ -142,6 +144,15 @@ void WinKeyer::setWpm(int wpm) {
     if (current.isConnected) sendSpeed();
 }
 
+void WinKeyer::setKnobRange(int lowest, int highest) {
+    if (lowest == knobLowest && highest == knobHighest) return;
+    knobLowest = lowest;
+    knobHighest = highest;
+    if (current.isConnected) sendKnobRange();  // the keyer answers with the knob's new speed
+}
+
+void WinKeyer::setKnobInterval(int interval) { knobInterval = interval; }
+
 void WinKeyer::setRadio(int radio) {
     if (radio == current.radio) return;
     // Never move a live key line from one transmitter to the other.
@@ -180,7 +191,7 @@ void WinKeyer::onData(const KeyerPort *from, const QByteArray &bytes) {
         }
         switch (byte & 0xC0) {
         case 0xC0: handleStatus(byte); break;
-        case 0x80: break;  // speed pot reading; not used yet
+        case 0x80: handleSpeedPot(byte); break;
         default: handleEcho(byte); break;
         }
     }
@@ -219,11 +230,17 @@ bool WinKeyer::write(std::initializer_list<int> values) {
 void WinKeyer::configure() {
     write({setMode, serialEcho});
     sendSpeed();
+    sendKnobRange();
     sendPinConfig();
     write({requestStatus});
 }
 
 void WinKeyer::sendSpeed() { write({setSpeed, current.wpm}); }
+
+void WinKeyer::sendKnobRange() {
+    knobSpeed.reset();
+    write({setupSpeedPot, knobLowest, knobHighest - knobLowest, 0});
+}
 
 void WinKeyer::sendPinConfig() {
     // PTT + sidetone + key output. The output bits match K3NG, and Radio 1 was
@@ -253,6 +270,23 @@ void WinKeyer::handleStatus(int byte) {
     next.isBusy = busy;
     setState(next);
     pump();
+}
+
+/// The speed knob was turned. The keyer only reports it; the speed is ours to set. It moves to
+/// multiples of the interval, plus the ends of its range, so that it isn't too sensitive.
+void WinKeyer::handleSpeedPot(int byte) {
+    const int exact = std::min(knobLowest + (byte & 0x3F), knobHighest);
+    const bool atEnd = exact == knobLowest || exact == knobHighest;
+    const int nearest = (exact + knobInterval / 2) / knobInterval * knobInterval;
+    const int wpm = atEnd ? exact : std::clamp(nearest, knobLowest, knobHighest);
+    if (wpm == knobSpeed) return;  // keep a speed set in the app until the knob really moves
+    if (knobSpeed && !atEnd) {
+        // Turn a little past halfway to the next speed, so it can't flicker between two.
+        const int needed = std::min({knobInterval, knobInterval / 2 + 2, std::abs(wpm - *knobSpeed)});
+        if (std::abs(exact - *knobSpeed) < needed) return;
+    }
+    knobSpeed = wpm;
+    if (wpm != current.wpm) setWpm(wpm);
 }
 
 void WinKeyer::handleEcho(int byte) {

@@ -12,6 +12,7 @@ final class WinKeyer {
     private enum Cmd {
         static let admin: UInt8         = 0x00
         static let setSpeed: UInt8      = 0x02
+        static let setupSpeedPot: UInt8 = 0x05
         static let pinConfig: UInt8     = 0x09
         static let clearBuffer: UInt8   = 0x0A
         static let keyImmediate: UInt8  = 0x0B
@@ -44,6 +45,15 @@ final class WinKeyer {
         static let sidetone: UInt8 = 0x02
         static let keyOut1: UInt8  = 0x04
         static let keyOut2: UInt8  = 0x08
+    }
+
+    /// The speed knob's lowest speed and how far it goes above that: 5 to 40 WPM.
+    /// K1EL only documents 32 steps, so a genuine WinKeyer may not reach the top.
+    private enum SpeedPot {
+        static let lowest: UInt8 = 5
+        static let range: UInt8  = 35
+        /// How far apart the knob's speeds are, in WPM.
+        static let interval = 2
     }
 
     /// Characters the WinKeyer can send. Others are reported in `droppedText`.
@@ -151,6 +161,8 @@ final class WinKeyer {
     private var batchLength = 0
     private var xoff = false
     private var paddleBreakIn = false
+    /// The speed last set by the knob. Nil until it reports after connecting.
+    private var knobSpeed: Int?
     private var connectTimeout: Task<Void, Never>?
 
     /// Keep only a few characters inside the keyer at a time, so Abort and
@@ -238,6 +250,8 @@ final class WinKeyer {
     private func configure() {
         port?.write([Cmd.setMode, Mode.serialEcho])
         sendSpeed()
+        knobSpeed = nil
+        port?.write([Cmd.setupSpeedPot, SpeedPot.lowest, SpeedPot.range, 0])
         sendPinConfig()
         port?.write([Cmd.requestStatus])
     }
@@ -281,7 +295,7 @@ final class WinKeyer {
 
             switch byte & 0xC0 {
             case 0xC0: handleStatus(byte)
-            case 0x80: break  // speed pot reading; not used yet
+            case 0x80: handleSpeedPot(byte)
             default:   handleEcho(byte)
             }
         }
@@ -304,6 +318,26 @@ final class WinKeyer {
         }
         pump()
         endBatchIfDone()
+    }
+
+    /// The speed knob was turned. The keyer only reports it; the speed is ours to set.
+    /// It moves to multiples of the interval, plus the ends of its range, so that it
+    /// isn't too sensitive.
+    private func handleSpeedPot(_ byte: UInt8) {
+        let lowest = Int(SpeedPot.lowest), highest = lowest + Int(SpeedPot.range)
+        let exact = min(lowest + Int(byte & 0x3F), highest)
+        let atEnd = exact == lowest || exact == highest
+        let interval = SpeedPot.interval
+        let nearest = (exact + interval / 2) / interval * interval
+        let speed = atEnd ? exact : min(max(nearest, lowest), highest)
+        guard speed != knobSpeed else { return }  // keep a speed set in the app until the knob really moves
+        if let knobSpeed, !atEnd {
+            // Turn a little past halfway to the next speed, so it can't flicker between two.
+            let needed = min(interval, interval / 2 + 2, abs(speed - knobSpeed))
+            if abs(exact - knobSpeed) < needed { return }
+        }
+        knobSpeed = speed
+        if speed != wpm { wpm = speed }
     }
 
     private func handleEcho(_ byte: UInt8) {

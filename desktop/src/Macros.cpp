@@ -12,8 +12,10 @@ QString trimmedEnd(const QString &text) {
     return text.left(end);
 }
 
-QString fill(QString text, const QString &call, const QString &gridSquare) {
-    return text.replace(Macro::myCall, call, Qt::CaseInsensitive)
+QString fill(QString text, const QString &call, const QString &gridSquare, int qsoNumber) {
+    return text.remove(Macro::next, Qt::CaseInsensitive)
+        .replace(Macro::number, qsoNumberText(qsoNumber))
+        .replace(Macro::myCall, call, Qt::CaseInsensitive)
         .replace(Macro::grid, gridSquare, Qt::CaseInsensitive);
 }
 
@@ -25,8 +27,8 @@ QString Macro::body() const {
     return sends() ? trimmedEnd(message).chopped(tx.size()) : message;
 }
 
-QString Macro::expand(const QString &call, const QString &gridSquare) const {
-    return fill(body(), call, gridSquare);
+QString Macro::expand(const QString &call, const QString &gridSquare, int qsoNumber) const {
+    return fill(body(), call, gridSquare, qsoNumber);
 }
 
 std::optional<QString> Macro::missing(const QString &call, const QString &gridSquare) const {
@@ -40,13 +42,16 @@ std::optional<QString> Macro::missing(const QString &call, const QString &gridSq
 std::optional<QString> Macro::problem() const {
     const QString text = body();
     if (text.contains(tx, Qt::CaseInsensitive)) return tx + " can only be used once, at the end.";
-    const QString plain = fill(text, {}, {});
+    if (countsQso() && !sends()) return QStringLiteral("%1 needs %2 at the end.").arg(next, tx);
+    const QString plain = fill(text, {}, {}, 1);
     if (plain.contains('<') || plain.contains('>'))
-        return QStringLiteral("Use only %1, %2 and %3 in < >.").arg(myCall, grid, tx);
+        return QStringLiteral("Use only %1, %2, %3 and %4 in < >.").arg(myCall, grid, next, tx);
     const QString dropped = WinKeyer::encode(plain).dropped;
     if (!dropped.isEmpty()) return "No Morse equivalent: " + dropped;
     return std::nullopt;
 }
+
+QString qsoNumberText(int number) { return QStringLiteral("%1").arg(number, 3, 10, QLatin1Char('0')); }
 
 const QList<Macro> &starterMacros() {
     static const QList<Macro> starters = {

@@ -24,6 +24,20 @@ private slots:
         settings->setPort("/dev/ttyACM0");
         QCOMPARE(settings->appearance(), Appearance::System);
         settings->setAppearance(Appearance::Dark);
+        QCOMPARE(settings->knobLowest(), 5);
+        QCOMPARE(settings->knobHighest(), 40);
+        QVERIFY(settings->setKnobRange(12, 35));
+        QVERIFY(!settings->setKnobRange(4, 35));
+        QVERIFY(!settings->setKnobRange(12, 61));
+        QVERIFY(!settings->setKnobRange(20, 20));
+        QCOMPARE(settings->knobInterval(), 2);
+        QVERIFY(settings->setKnobInterval(3));
+        QVERIFY(!settings->setKnobInterval(0));
+        QVERIFY(!settings->setKnobInterval(6));
+        QCOMPARE(settings->qsoNumber(), 1);
+        QVERIFY(settings->setQsoNumber(42));
+        QVERIFY(!settings->setQsoNumber(0));
+        QVERIFY(!settings->setQsoNumber(10000));
         settings->updateMacro(9, {"HI", "HI OM"});
         settings.reset();
 
@@ -33,6 +47,10 @@ private slots:
         QVERIFY(again->twoStopBits());
         QCOMPARE(again->port(), QString("/dev/ttyACM0"));
         QCOMPARE(again->appearance(), Appearance::Dark);
+        QCOMPARE(again->knobLowest(), 12);
+        QCOMPARE(again->knobHighest(), 35);
+        QCOMPARE(again->knobInterval(), 3);
+        QCOMPARE(again->qsoNumber(), 42);
         QCOMPARE(again->macros()[9], Macro({"HI", "HI OM"}));
         QCOMPARE(again->macros()[0], starterMacros()[0]);
     }

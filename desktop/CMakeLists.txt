@@ -50,6 +50,17 @@ foreach(name WinKeyerTest MacroTest SettingsTest SerialPortTest)
     target_link_libraries(${name} PRIVATE moriarty_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
 endforeach()
+# The main window, without a display.
+add_executable(MainWindowTest
+    tests/MainWindowTest.cpp
+    src/MainWindow.cpp src/MainWindow.h
+    src/SendButton.cpp src/SendButton.h
+    src/SettingsDialog.cpp src/SettingsDialog.h
+)
+target_compile_definitions(MainWindowTest PRIVATE MORIARTY_VERSION="${PROJECT_VERSION}")
+target_link_libraries(MainWindowTest PRIVATE moriarty_core Qt6::Widgets Qt6::Test)
+add_test(NAME MainWindowTest COMMAND MainWindowTest)
+set_tests_properties(MainWindowTest PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 # The pseudo-terminal used as a fake keyer.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(SerialPortTest PRIVATE util)

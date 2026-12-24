@@ -7,8 +7,10 @@
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
+#include <array>
 
 class AppSettings;
+class MacroEditor;
 class SendButton;
 class SettingsDialog;
 class QAction;
@@ -26,6 +28,9 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow(AppSettings &settings, WinKeyer &keyer, QWidget *parent = nullptr);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     void buildMenus();
     QWidget *buildContent();
@@ -34,7 +39,9 @@ private:
     void showState();
     void showMacros();
     void useMacro(int index);
-    void submit(const QString &text);
+    void editMacro(int index);
+    /// Returns false if nothing was sent.
+    bool submit(const QString &text);
     void sendClicked();
     void showSettings();
     void showAbout();
@@ -52,6 +59,7 @@ private:
     QPushButton *connectButton;
     QSpinBox *speed;
     QButtonGroup *radio;
+    QSpinBox *qsoNumber;
     QList<QWidget *> needsConnection;
     QPlainTextEdit *sent;
     QList<QPushButton *> macroButtons;
@@ -59,5 +67,7 @@ private:
     SendButton *sendButton;
     QLabel *dropped;
     QPointer<SettingsDialog> settingsDialog;
+    std::array<QPointer<MacroEditor>, 10> macroEditors;
     QPointer<QMessageBox> errorBox;
+    QPointer<QMessageBox> aboutBox;
 };

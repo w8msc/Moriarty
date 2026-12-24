@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure logic, ported from android/.../Macros.kt; keep the two in step.
+// Pure logic, ported from android/.../Macros.kt; keep the two in step. The QSO number is only here.
 
 #include <QList>
 #include <QString>
@@ -8,6 +8,7 @@
 
 /// A one-touch message. <MYCALL> and <GRID> are filled in when it's used. One ending in <TX> is
 /// sent at once, along with whatever is in the text box; the rest are only added to the box.
+/// # is the next QSO number, as in N1MM, and <NEXT> moves on to the one after once it's sent.
 struct Macro {
     QString label;
     QString message;
@@ -15,12 +16,16 @@ struct Macro {
     static inline const QString tx = QStringLiteral("<TX>");
     static inline const QString myCall = QStringLiteral("<MYCALL>");
     static inline const QString grid = QStringLiteral("<GRID>");
+    static inline const QString number = QStringLiteral("#");
+    static inline const QString next = QStringLiteral("<NEXT>");
     static constexpr int maxLabel = 6;
 
     bool isEmpty() const { return message.trimmed().isEmpty(); }
     bool sends() const;
-    /// The text to send, without <TX>.
-    QString expand(const QString &call, const QString &gridSquare) const;
+    /// Whether using it finishes a QSO.
+    bool countsQso() const { return message.contains(next, Qt::CaseInsensitive); }
+    /// The text to send, without <TX> and <NEXT>.
+    QString expand(const QString &call, const QString &gridSquare, int qsoNumber) const;
     /// Why it can't be used, or nothing.
     std::optional<QString> missing(const QString &call, const QString &gridSquare) const;
     /// What is wrong with the message, or nothing.
@@ -31,6 +36,9 @@ struct Macro {
 private:
     QString body() const;
 };
+
+/// A QSO number as shown and sent: at least three digits, like 001.
+QString qsoNumberText(int number);
 
 const QList<Macro> &starterMacros();
 

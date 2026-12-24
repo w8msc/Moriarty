@@ -12,11 +12,17 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QKeyEvent>
 #include <QLineEdit>
+#include <QMimeData>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QSpinBox>
+#include <QStyle>
 #include <QTabWidget>
+#include <QTextDocument>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -40,6 +46,31 @@ QButtonGroup *choices(QBoxLayout *layout, const QList<std::pair<int, QString>> &
     }
     return group;
 }
+
+/// A macro's message: one line of text, wrapped to show 3 rows of 100 characters.
+class MessageBox : public QPlainTextEdit {
+public:
+    explicit MessageBox(const QString &text) : QPlainTextEdit(text) {
+        setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        setTabChangesFocus(true);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // it wraps; the bar would hide a row
+        const QFontMetrics metrics(font());
+        const int margins = 2 * (frameWidth() + int(document()->documentMargin()));
+        const int scrollBar = style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+        setMinimumWidth(metrics.horizontalAdvance(QString(100, 'M')) + margins + scrollBar + 2);
+        setFixedHeight(3 * metrics.lineSpacing() + margins + 2);
+    }
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override {
+        // Left to the dialog, where it saves.
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) event->ignore();
+        else QPlainTextEdit::keyPressEvent(event);
+    }
+    void insertFromMimeData(const QMimeData *source) override {
+        insertPlainText(source->text().simplified());
+    }
+};
 
 }  // namespace
 
@@ -104,6 +135,34 @@ QWidget *SettingsDialog::generalTab() {
                      [this](int id) { settings.setTwoStopBits(id == 2); });
     layout->addWidget(keyerBox);
 
+    auto *knobBox = new QGroupBox(QStringLiteral("Keyer's speed knob"));
+    auto *knobLayout = new QHBoxLayout(knobBox);
+    auto addSpeed = [&](const QString &name, const QString &accessibleName) {
+        auto *box = new QSpinBox;
+        box->setSuffix(QStringLiteral(" WPM"));
+        box->setKeyboardTracking(false);  // not while a number is half typed
+        box->setAccessibleName(accessibleName);
+        knobLayout->addWidget(new QLabel(name));
+        knobLayout->addWidget(box);
+        knobLayout->addSpacing(12);
+        return box;
+    };
+    knobLowest = addSpeed(QStringLiteral("Minimum"), QStringLiteral("Knob minimum speed"));
+    knobHighest = addSpeed(QStringLiteral("Maximum"), QStringLiteral("Knob maximum speed"));
+    knobInterval = addSpeed(QStringLiteral("Interval"), QStringLiteral("Knob interval"));
+    knobInterval->setRange(1, 5);
+    knobLayout->addStretch();
+    showKnob();
+    for (QSpinBox *box : {knobLowest, knobHighest}) {
+        QObject::connect(box, &QSpinBox::valueChanged, this, [this] {
+            settings.setKnobRange(knobLowest->value(), knobHighest->value());
+            showKnob();
+        });
+    }
+    QObject::connect(knobInterval, &QSpinBox::valueChanged, this,
+                     [this](int interval) { settings.setKnobInterval(interval); });
+    layout->addWidget(knobBox);
+
     auto *colorsBox = new QGroupBox(QStringLiteral("Appearance"));
     auto *colorsLayout = new QHBoxLayout(colorsBox);
     appearance = choices(colorsLayout, {{int(Appearance::System), QStringLiteral("System")},
@@ -135,8 +194,19 @@ void SettingsDialog::showEvent(QShowEvent *event) {
     gridProblem->hide();
     stopBits->button(settings.twoStopBits() ? 2 : 1)->setChecked(true);
     appearance->button(int(settings.appearance()))->setChecked(true);
+    showKnob();
     refreshPorts();
     QDialog::showEvent(event);
+}
+
+/// Each end stops short of the other, so the range can't be empty.
+void SettingsDialog::showKnob() {
+    const QSignalBlocker quietLowest(knobLowest), quietHighest(knobHighest), quietInterval(knobInterval);
+    knobLowest->setRange(5, settings.knobHighest() - 1);
+    knobHighest->setRange(settings.knobLowest() + 1, 60);
+    knobLowest->setValue(settings.knobLowest());
+    knobHighest->setValue(settings.knobHighest());
+    knobInterval->setValue(settings.knobInterval());
 }
 
 void SettingsDialog::refreshPorts() {
@@ -205,22 +275,24 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
     const Macro &old = settings.macros()[index];
     label = new QLineEdit(old.label);
     label->setMaxLength(Macro::maxLabel);
-    message = new QLineEdit(old.message);
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    message->setFont(mono);
+    message = new MessageBox(old.message);
+    message->setAccessibleName(QStringLiteral("Message"));
     problem = problemLabel(QString());
     preview = new QLabel;
     preview->setWordWrap(true);
     preview->setEnabled(false);
 
     auto *form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     form->addRow(QStringLiteral("Label"), label);
     form->addRow(QStringLiteral("Message"), message);
     auto *tags = new QHBoxLayout;
     tags->addWidget(new QLabel(QStringLiteral("Insert:")));
-    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::tx}) {
+    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::number, Macro::next, Macro::tx}) {
         auto *button = new QPushButton(tag);
         button->setAutoDefault(false);
+        if (tag == Macro::number) button->setToolTip(QStringLiteral("The next QSO number, like 001"));
+        if (tag == Macro::next) button->setToolTip(QStringLiteral("Adds 1 to the QSO number after sending"));
         QObject::connect(button, &QPushButton::clicked, this, [this, tag] { insert(tag); });
         tags->addWidget(button);
     }
@@ -231,7 +303,7 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
     save = buttons->button(QDialogButtonBox::Save);
     QObject::connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-        this->settings.updateMacro(this->index, {label->text().trimmed(), message->text()});
+        this->settings.updateMacro(this->index, {label->text().trimmed(), message->toPlainText()});
         accept();
     });
 
@@ -240,22 +312,21 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
     layout->addWidget(problem);
     layout->addWidget(preview);
     layout->addWidget(buttons);
-    setMinimumWidth(480);
 
     QObject::connect(label, &QLineEdit::textChanged, this, &MacroEditor::check);
-    QObject::connect(message, &QLineEdit::textChanged, this, &MacroEditor::check);
+    QObject::connect(message, &QPlainTextEdit::textChanged, this, &MacroEditor::check);
     check();
 }
 
 void MacroEditor::insert(const QString &tag) {
     // <TX> only works at the end, so that's where it goes.
-    if (tag == Macro::tx) message->end(false);
-    message->insert(tag);
+    if (tag == Macro::tx) message->moveCursor(QTextCursor::End);
+    message->insertPlainText(tag);
     message->setFocus();
 }
 
 void MacroEditor::check() {
-    const Macro macro{label->text().trimmed(), message->text()};
+    const Macro macro{label->text().trimmed(), message->toPlainText()};
     std::optional<QString> issue = macro.problem();
     if (!issue && !macro.isEmpty() && macro.label.isEmpty()) issue = QStringLiteral("Enter a label.");
     problem->setText(issue.value_or(QString()));
@@ -269,7 +340,8 @@ void MacroEditor::check() {
         text = *missing;
     } else {
         text = (macro.sends() ? QStringLiteral("Sends now: ") : QStringLiteral("Fills the box: ")) +
-               macro.expand(settings.myCall(), settings.grid()).toUpper();
+               macro.expand(settings.myCall(), settings.grid(), settings.qsoNumber()).toUpper();
+        if (macro.countsQso()) text += QStringLiteral("\nThen adds 1 to the QSO number.");
     }
     preview->setText(text);
 }

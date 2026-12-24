@@ -7,6 +7,7 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QEvent>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -22,11 +23,20 @@
 #include <QSpinBox>
 #include <QStyle>
 #include <QStyleHints>
+#include <QSysInfo>
 #include <QVBoxLayout>
 
 namespace {
 
 bool blank(const QString &text) { return text.trimmed().isEmpty(); }
+
+/// The next QSO number, shown as it's sent.
+class QsoNumberBox : public QSpinBox {
+protected:
+    QString textFromValue(int value) const override { return qsoNumberText(value); }
+    // Scrolling past it must not change the number.
+    void wheelEvent(QWheelEvent *event) override { event->ignore(); }
+};
 
 QPalette darkPalette() {
     QPalette palette;
@@ -88,6 +98,12 @@ MainWindow::MainWindow(AppSettings &settings, WinKeyer &keyer, QWidget *parent)
 
     QObject::connect(&keyer, &WinKeyer::stateChanged, this, &MainWindow::showState);
     QObject::connect(&settings, &AppSettings::changed, this, &MainWindow::showMacros);
+    auto setUpKnob = [&settings, &keyer] {
+        keyer.setKnobInterval(settings.knobInterval());
+        keyer.setKnobRange(settings.knobLowest(), settings.knobHighest());
+    };
+    QObject::connect(&settings, &AppSettings::changed, this, setUpKnob);
+    setUpKnob();
     showMacros();
     showState();
 }
@@ -108,8 +124,12 @@ void MainWindow::buildMenus() {
     exit->setMenuRole(QAction::QuitRole);
 
     QMenu *help = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction *about = help->addAction(QStringLiteral("&About Moriarty"), this, &MainWindow::showAbout);
-    about->setMenuRole(QAction::AboutRole);
+    QAction *about = help->addAction(QStringLiteral("&About…"), this, &MainWindow::showAbout);
+    about->setMenuRole(QAction::NoRole);  // stay here on a Mac too
+#ifdef Q_OS_MACOS
+    // The usual place on a Mac: Qt moves this one to the app menu.
+    help->addAction(QStringLiteral("About Moriarty"), this, &MainWindow::showAbout)->setMenuRole(QAction::AboutRole);
+#endif
 }
 
 QWidget *MainWindow::buildContent() {
@@ -157,6 +177,14 @@ QWidget *MainWindow::buildContent() {
     radio->button(1)->setChecked(true);
     QObject::connect(radio, &QButtonGroup::idClicked, &keyer, &WinKeyer::setRadio);
     controls->addStretch();
+    controls->addWidget(new QLabel(QStringLiteral("Next QSO")));
+    qsoNumber = new QsoNumberBox;
+    qsoNumber->setRange(1, AppSettings::maxQsoNumber);
+    qsoNumber->setAccessibleName(QStringLiteral("Next QSO number"));
+    qsoNumber->setToolTip(QStringLiteral("The number a macro sends for #.\n"
+                                         "A macro with <NEXT> adds 1. Type a number to change it."));
+    QObject::connect(qsoNumber, &QSpinBox::valueChanged, &settings, &AppSettings::setQsoNumber);
+    controls->addWidget(qsoNumber);
     layout->addLayout(controls);
     needsConnection << speed << radioLabel;
 
@@ -182,9 +210,10 @@ QWidget *MainWindow::buildContent() {
     grid->setSpacing(8);
     for (int i = 0; i < 10; ++i) {
         auto *button = new QPushButton;
-        button->setShortcut(QKeySequence(Qt::Key_F1 + i));
         button->setFocusPolicy(Qt::NoFocus);  // keep typing in the text box
         QObject::connect(button, &QPushButton::clicked, this, [this, i] { useMacro(i); });
+        // Right-clicks. A filter sees them on disabled buttons too, such as empty macros.
+        button->installEventFilter(this);
         grid->addWidget(button, i / 5, i % 5);
         macroButtons << button;
     }
@@ -323,15 +352,19 @@ void MainWindow::showState() {
 }
 
 void MainWindow::showMacros() {
+    // Only when it differs, so as not to disturb a number being typed.
+    if (qsoNumber->value() != settings.qsoNumber()) qsoNumber->setValue(settings.qsoNumber());
     const QList<Macro> &macros = settings.macros();
     for (int i = 0; i < macroButtons.size(); ++i) {
         QPushButton *button = macroButtons[i];
         const Macro &macro = macros[i];
         button->setText(macro.isEmpty() ? QString() : macro.label);
+        button->setShortcut(QKeySequence(Qt::Key_F1 + i));  // setText clears it
         QFont font = button->font();
         font.setBold(macro.sends());
         button->setFont(font);
-        button->setToolTip(QStringLiteral("F%1").arg(i + 1) + (macro.isEmpty() ? QString() : ": " + macro.message));
+        button->setToolTip(QStringLiteral("F%1").arg(i + 1) + (macro.isEmpty() ? QString() : ": " + macro.message) +
+                           QStringLiteral("\nRight-click to edit"));
         button->setAccessibleName(macro.isEmpty() ? QStringLiteral("Macro %1, empty").arg(i + 1) : macro.label);
     }
     showState();
@@ -356,13 +389,37 @@ void MainWindow::showMacros() {
 void MainWindow::useMacro(int index) {
     const Macro &macro = settings.macros()[index];
     if (macro.isEmpty() || macro.missing(settings.myCall(), settings.grid())) return;
-    const QString text = joinText(input->text(), macro.expand(settings.myCall(), settings.grid()));
+    const QString text = joinText(input->text(), macro.expand(settings.myCall(), settings.grid(), settings.qsoNumber()));
     if (!macro.sends()) {
         input->setText(text);
         input->setFocus();
     } else if (guard.macro(index, now())) {
-        submit(text);
+        const bool finishesQso = macro.countsQso();
+        if (submit(text) && finishesQso) settings.setQsoNumber(settings.qsoNumber() + 1);
     }
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ContextMenu) {
+        const qsizetype index = macroButtons.indexOf(watched);
+        if (index >= 0) {
+            editMacro(int(index));
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+/// Not modal, so that Stop can still be used while editing.
+void MainWindow::editMacro(int index) {
+    QPointer<MacroEditor> &editor = macroEditors[size_t(index)];
+    if (!editor) {
+        editor = new MacroEditor(settings, index, this);
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    editor->show();
+    editor->raise();
+    editor->activateWindow();
 }
 
 void MainWindow::sendClicked() {
@@ -373,10 +430,11 @@ void MainWindow::sendClicked() {
     }
 }
 
-void MainWindow::submit(const QString &text) {
-    if (!keyer.state().isConnected || blank(text)) return;
+bool MainWindow::submit(const QString &text) {
+    if (!keyer.state().isConnected || blank(text)) return false;
     keyer.send(text + ' ');
     input->clear();
+    return keyer.state().isConnected;  // false if the keyer was lost
 }
 
 void MainWindow::showSettings() {
@@ -386,10 +444,30 @@ void MainWindow::showSettings() {
     settingsDialog->activateWindow();
 }
 
+/// Not modal, so that Stop can still be used while it's open.
 void MainWindow::showAbout() {
-    QMessageBox::about(this, QStringLiteral("About Moriarty"),
-                       QStringLiteral("<h3>Moriarty</h3><p>Version %1</p>"
-                                      "<p>Sends Morse code through a K1EL WinKeyer or a compatible keyer, "
-                                      "such as the Mortty.</p><p>Built with Qt %2 (LGPL).</p>")
-                           .arg(QStringLiteral(MORIARTY_VERSION), QString::fromLatin1(qVersion())));
+    if (!aboutBox) {
+        const std::optional<int> firmware = keyer.state().firmwareVersion;
+        const QString connected =
+            keyer.state().isConnected && firmware
+                ? QStringLiteral("WinKeyer %1.%2").arg(*firmware / 10).arg(*firmware % 10)
+                : QStringLiteral("not connected");
+        aboutBox = new QMessageBox(this);
+        aboutBox->setAttribute(Qt::WA_DeleteOnClose);
+        aboutBox->setModal(false);
+        aboutBox->setWindowTitle(QStringLiteral("About Moriarty"));
+        aboutBox->setIconPixmap(QApplication::windowIcon().pixmap(64));
+        aboutBox->setTextFormat(Qt::RichText);
+        aboutBox->setText(
+            QStringLiteral("<h3>Moriarty</h3><p>Version %1</p>"
+                           "<p>Sends typed text and macros as Morse code through a K1EL WinKeyer or a "
+                           "compatible keyer, such as K3NG or the Mortty.</p>"
+                           "<p>Keyer: %2<br>System: %3<br>Built with Qt %4 (LGPL)</p>")
+                .arg(QStringLiteral(MORIARTY_VERSION), connected, QSysInfo::prettyProductName().toHtmlEscaped(),
+                     QString::fromLatin1(qVersion())));
+        aboutBox->setStandardButtons(QMessageBox::Ok);
+    }
+    aboutBox->show();
+    aboutBox->raise();
+    aboutBox->activateWindow();
 }
