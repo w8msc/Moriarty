@@ -1,55 +1,68 @@
+<img src="desktop/icons/moriarty.png" width="128" alt="Moriarty's icon, a cartoon of a Mortty keyer">
+
 # Moriarty
 
-Send Morse code from typed text through a WinKeyer-compatible keyer (K1EL WinKeyer, K3NG, Mortty).
-The apps that do the same job:
+Moriarty sends Morse code (CW) from your computer or phone. Plug in a WinKeyer-compatible keyer, such as a
+[Mortty](https://www.mortty.net/), type a message or tap a macro, and the keyer sends it through your radio with
+clean timing. It also fills in the other station's call and name, counts contest numbers, and logs your contacts.
 
-- **Desktop** (Qt 6.8 or later, C++), for Linux and the Mac, in `desktop/`.
-- **Android** (Jetpack Compose, Android 8.0 / API 26 or later), connects to the keyer over USB OTG.
-- **Mac** (SwiftUI, macOS 14 or later), in the top folder. The desktop app is meant to replace it.
+## Install
 
-> **Status:** the desktop app's keyer code has been tried on a Mortty v5 from a Mac, with no radio
-> connected: connecting, sending, Stop, Disconnect and Radio 1/2. The Mac (SwiftUI) and Android apps
-> have not been used with a real keyer. The automated tests use software fakes that do not emulate
-> keyer firmware. Try it into a dummy load first.
+There are no ready-made downloads yet; each guide covers building the app and installing it.
 
-## Features
-
-- Connect to a keyer at 1200 baud, 8N1 (two stop bits optional).
-- Type text and press **Send**; the button becomes **Stop** with a progress bar while the keyer sends.
-  Return adds more text while sending. Stop (or Esc on the Mac) ends keying at once and discards
-  unsent text.
-- Speed control (5-60 WPM), which also follows the keyer's speed knob (5-40 WPM in steps of 2; the
-  desktop app can change the range and steps in Settings, or ignore the knob), and Radio 1 / Radio 2 selection.
-- Ten macros in two rows of five, edited in Settings (in the desktop app, also by right-clicking a macro button):
-  - `<MYCALL>` and `<GRID>` are filled in from Settings; a macro that needs an empty field is disabled.
-  - A macro ending in `<TX>` sends the text box plus the macro at once. Otherwise it fills the text box.
-  - Labels are up to 6 characters.
-- Station and Name boxes (desktop app) for the other operator. `<STA>` and `<NAM>` in a macro send them.
-- Log (desktop app): **Log** (Ctrl+L, ⌘L on the Mac) adds the contact to an ADIF file, with the time in UTC, band, reports,
-  and the QSO number if one was sent, then moves on to the next number. The file name and folder are in Settings; the
-  usual one is `moriarty.adi` in Documents. **Clear** empties the boxes without logging.
-- **Help > Cut Numbers…** (desktop app) lists the letters used in place of digits, such as T for 0 and N for 9.
-- The desktop app shows each message sent on its own line. **Clear Text** empties the box.
-- Status lights (desktop app): sending, paddle in use, and text waiting to be keyed. The speed the knob is set to is
-  shown beside **Use knob**.
-- Contest QSO numbers (desktop app): the main window shows the next number, starting at 001.
-  `#` in a macro sends it, and `<NEXT>` in a macro that ends in `<TX>` adds 1 after sending. For example, `5NN #<TX>` for the
-  exchange and `TU <NEXT><TX>` to finish the QSO. Type a number or use the arrows to correct it.
-- The keyer (port on the Mac, USB device on Android) is chosen in Settings and remembered.
-- On quit, disconnect, or leaving the Android app, the keyer's buffer is cleared, the key is released,
-  and the keyer is returned to standalone mode.
-
-### Mac shortcuts
-
-| Key | Action |
+| System | Guide |
 | --- | --- |
-| ⌘K | Connect / Disconnect |
-| ⌘, | Settings |
-| F1-F10 | Macros |
-| ⌥↑ / ⌥↓ | Speed up / down |
-| Esc | Stop |
+| Mac | [Installing on a Mac](docs/install-mac.md) |
+| Linux | [Installing on Linux](docs/install-linux.md) |
+| Android 8.0 or later | [Installing on Android](docs/install-android.md) |
 
-### Desktop shortcuts
+## What you need
+
+- A keyer that speaks the WinKeyer 2 protocol: Mortty, K3NG or K1EL WinKeyer.
+- A USB cable that carries data, not just power. A phone also has to be able to power the keyer (USB OTG).
+- A radio, connected to the keyer. **Try it into a dummy load first.**
+
+## What it does
+
+**Sending**
+
+- Type text and press **Send**. The button becomes **Stop**, with a progress bar, while the keyer sends.
+- **Stop** ends keying at once and throws away what hasn't been sent.
+- Set the speed from 5 to 60 WPM in the app, or turn the keyer's own knob. Switch between Radio 1 and Radio 2.
+- Disconnecting, quitting, or leaving the Android app clears the keyer and releases the key.
+
+**Macros**
+
+Ten buttons that you can edit. A macro ending in `<TX>` sends at once, along with anything in the text box.
+Any other macro is only added to the text box.
+
+| Tag | Sends |
+| --- | --- |
+| `<MYCALL>`, `<GRID>` | Your call and grid square, from Settings |
+| `<STA>`, `<NAM>` | The call and name in the **Station** and **Name** boxes |
+| `#` | The next QSO number, such as 001 |
+| `<NEXT>` | Nothing, but moves on to the next number after sending |
+
+For example, `<STA> 5NN #<TX>` sends a contest exchange, and `TU <NEXT><TX>` finishes the contact. A macro is greyed out
+until the boxes it uses are filled in.
+
+**Logging**
+
+**Log** saves the contact to an ADIF file that other logging programs can import, with the time in UTC, band, signal
+reports, exchange and any number sent. Choose the band yourself; Moriarty can't read it from the radio. The log is
+`moriarty.adi` in your Documents folder unless you change the name or folder in Settings. **Clear** empties the boxes
+without logging.
+
+**Only in the desktop app**
+
+- Lights that show sending, paddle use, and text waiting to be sent
+- **Use knob**, to follow or ignore the keyer's speed knob, with its range and step size in Settings (the usual range is
+  5 to 40 WPM in steps of 2)
+- Each message on its own line in the sent text
+- **Help > Cut Numbers…**, the letters used in place of digits, such as T for 0 and N for 9
+- Right-click a macro button to edit it
+
+## Shortcuts (desktop app)
 
 | Key | Action |
 | --- | --- |
@@ -57,63 +70,28 @@ The apps that do the same job:
 | Ctrl+, (⌘, on the Mac) | Settings |
 | Ctrl+Q (⌘Q on the Mac) | Exit |
 | F1-F10 | Macros |
+| Ctrl+L (⌘L on the Mac) | Log the contact |
 | Alt+↑ / Alt+↓ | Speed up / down |
 | Esc | Stop |
 
-## Building
+## Status
 
-### Desktop (Linux and Mac)
+The desktop app on a Mac and the Android app on a Pixel 9a have both been used with a Mortty v5. An earlier
+Linux version was built and tested on Debian 13, but not with a real keyer. On Android, the newest parts (logging,
+Station and Name, and QSO numbers) have only been tested with a simulated keyer. K1EL and K3NG keyers haven't been tried.
 
-Needs CMake, a C++20 compiler and Qt 6.8 or later with the Serial Port module.
+## Building and testing
 
-- Debian 13 (tested; it has Qt 6.8) and other Debian-based systems with Qt 6.8 or later:
-  `sudo apt install cmake g++ qt6-base-dev qt6-serialport-dev`. Check your release's Qt version first;
-  older ones, such as Ubuntu 24.04, have Qt 6.4.
-- Mac: `brew install cmake qt`
+The installation guides cover building. These run the tests; none of them needs a keyer.
 
-```sh
-cd desktop
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # on a Mac, add -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
-cmake --build build
-cd build && ctest                                # tests, no hardware needed
-```
+| App | Commands |
+| --- | --- |
+| Desktop (Qt 6.8 or later, C++) | `cd desktop`, build, then `ctest --test-dir build` |
+| Android (Jetpack Compose) | `cd android`, then `./gradlew testDebugUnitTest lintDebug` |
+| Older Mac app (SwiftUI) | `swift test` |
 
-Run it with `./build/moriarty` on Linux, or `open build/Moriarty.app` on a Mac. On Linux,
-`sudo cmake --install build` also adds it to the applications menu.
-
-On Linux you need permission to use the keyer's port: add yourself to the `dialout` group
-(`uucp` on Arch) with `sudo usermod -aG dialout $USER`, then log out and back in. Keyers show up as
-`/dev/ttyACM0` or `/dev/ttyUSB0`.
-
-### Mac (SwiftUI)
-
-There is no Xcode project. Build and run from the repository root:
-
-```sh
-swiftc -parse-as-library -o Moriarty \
-  AppSettings.swift ContentView.swift MoriartyApp.swift SerialPort.swift SettingsView.swift WinKeyer.swift
-./Moriarty
-```
-
-Run the tests (no hardware needed):
-
-```sh
-swift test
-```
-
-### Android
-
-Needs JDK 17 or later and the Android SDK.
-
-```sh
-cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
-
-The APK is written to `android/app/build/outputs/apk/debug/`. Install it with
-`adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-
-Since the keyer uses the phone's USB port, use wireless debugging to see logs while it's connected.
+The tests use simulated keyers, which don't behave exactly like real firmware. The SwiftUI app in the top folder came
+first, and the desktop app is meant to replace it.
 
 ## Layout
 
@@ -126,11 +104,13 @@ Since the keyer uses the phone's USB port, use wireless debugging to see logs wh
 | `Tests/MoriartyCoreTests/` | Mac tests, using a pseudo-terminal fake keyer |
 | `android/app/src/main/kotlin/com/w8msc/moriarty/` | Android app; `WinKeyer.kt` is a port of `WinKeyer.swift` |
 | `android/app/src/test/` | Android tests, including Robolectric |
-| `desktop/src/` | Desktop app; `WinKeyer.cpp` and `Macros.cpp` are ports of the Android `WinKeyer.kt` and `Macros.kt` |
+| `docs/` | Installation guides |
+| `desktop/src/` | Desktop app; `WinKeyer.cpp` and `Macros.cpp` are ports of the Android ones |
 | `desktop/tests/` | Desktop tests, including a pseudo-terminal fake keyer |
 
 The keyer and macro logic exists in each app and must be changed in all of them together: `WinKeyer.cpp`,
-`WinKeyer.kt` and `WinKeyer.swift`; `Macros.cpp`, `Macros.kt` and `AppSettings.swift`.
+`WinKeyer.kt` and `WinKeyer.swift`; `Macros.cpp`, `Macros.kt` and
+`AppSettings.swift`. Logging is in `Adif.cpp` and `Adif.kt`. The SwiftUI app has no logging, Station or Name, or QSO numbers.
 
 ## Known issues
 
@@ -139,11 +119,10 @@ The keyer and macro logic exists in each app and must be changed in all of them 
 - K1EL documents only 32 steps for the speed knob, so on a K1EL keyer it may not reach the top of a wider range,
   such as the usual 5-40 WPM.
 - If the app crashes or is killed while sending, the keyer may finish sending its buffered text.
-- The desktop app switches the port away from 1200 baud before closing it, so that a Mortty v5 isn't
-  rebooted into its bootloader when DTR drops. Whether the Mortty needs this is unconfirmed, and the
-  Mac (SwiftUI) app doesn't do it.
-- Mortty v5 (RP2040) on Android: the connection order may reboot it into its bootloader. Don't connect
-  a v5 with the current Android build.
+- A Mortty v5 (RP2040) may restart into its bootloader if the port is at 1200 baud while DTR is off, as the standard
+  Arduino code for that chip does. The desktop and Android
+  apps avoid this when connecting and closing. The SwiftUI app doesn't switch away from 1200 baud before closing.
+- Contacts can't be viewed, edited or checked for duplicates in the app. Open the log in a logging program for that.
 - Mortty v4 (Arduino Nano) on Android: it may reset on connect and miss the start-up command.
 
 ## References
