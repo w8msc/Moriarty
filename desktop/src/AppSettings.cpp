@@ -1,5 +1,10 @@
 #include "AppSettings.h"
 
+#include "Adif.h"
+
+#include <QDir>
+#include <QStandardPaths>
+
 namespace {
 
 QString appearanceName(Appearance appearance) {
@@ -38,8 +43,14 @@ AppSettings::AppSettings(std::unique_ptr<QSettings> store, QObject *parent)
     }
     const int savedInterval = this->store->value("knobInterval", interval).toInt();
     if (isKnobInterval(savedInterval)) interval = savedInterval;
+    knob = this->store->value("knobEnabled", knob).toBool();
     const int savedQso = this->store->value("qsoNumber", qso).toInt();
     if (savedQso >= 1 && savedQso <= maxQsoNumber) qso = savedQso;
+    chosenBand = this->store->value("band").toString();
+    if (!adifBands().contains(chosenBand)) chosenBand.clear();
+    folder = this->store->value("logFolder").toString();
+    if (folder.isEmpty()) folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    fileName = this->store->value("logName", QStringLiteral("moriarty.adi")).toString();
     const QList<Macro> &starters = starterMacros();
     for (int i = 0; i < starters.size(); ++i) {
         saved.append({this->store->value(QStringLiteral("macroLabel%1").arg(i), starters[i].label).toString(),
@@ -101,10 +112,43 @@ bool AppSettings::setKnobInterval(int newInterval) {
     return true;
 }
 
+void AppSettings::setKnobEnabled(bool enabled) {
+    knob = enabled;
+    store->setValue("knobEnabled", knob);
+    emit changed();
+}
+
 bool AppSettings::setQsoNumber(int number) {
     if (number < 1 || number > maxQsoNumber) return false;
     qso = number;
     store->setValue("qsoNumber", qso);
+    emit changed();
+    return true;
+}
+
+QString AppSettings::logPath() const { return QDir(folder).filePath(fileName); }
+
+void AppSettings::setBand(const QString &band) {
+    chosenBand = band;
+    store->setValue("band", band);
+    emit changed();
+}
+
+void AppSettings::setLogFolder(const QString &newFolder) {
+    folder = newFolder;
+    store->setValue("logFolder", folder);
+    emit changed();
+}
+
+bool AppSettings::setLogName(const QString &name) {
+    QString value = name.trimmed();
+    if (value.isEmpty() || value.startsWith('.') || value.contains('/') || value.contains('\\') || value.contains(':'))
+        return false;
+    if (!value.endsWith(QStringLiteral(".adi"), Qt::CaseInsensitive) &&
+        !value.endsWith(QStringLiteral(".adif"), Qt::CaseInsensitive))
+        value += QStringLiteral(".adi");
+    fileName = value;
+    store->setValue("logName", fileName);
     emit changed();
     return true;
 }

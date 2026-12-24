@@ -325,7 +325,13 @@ final class WinKeyer {
     /// isn't too sensitive.
     private func handleSpeedPot(_ byte: UInt8) {
         let lowest = Int(SpeedPot.lowest), highest = lowest + Int(SpeedPot.range)
-        let exact = min(lowest + Int(byte & 0x3F), highest)
+        var exact = min(lowest + Int(byte & 0x3F), highest)
+        // Turned all the way, a knob can stop 1 short of the end of its range.
+        if exact <= lowest + 1 {
+            exact = lowest
+        } else if exact >= highest - 1 {
+            exact = highest
+        }
         let atEnd = exact == lowest || exact == highest
         let interval = SpeedPot.interval
         let nearest = (exact + interval / 2) / interval * interval

@@ -30,6 +30,10 @@ struct KeyerState {
     bool isConnecting = false;
     std::optional<int> firmwareVersion;
     bool isBusy = false;
+    /// The paddle is in use, or was until a moment ago: the keyer reports when it's finished.
+    bool isPaddling = false;
+    /// The speed the keyer's knob is set to, whether or not it's used. Empty until it reports.
+    std::optional<int> knobWpm;
     QString sentText;
     QString droppedText;
     int queuedCount = 0;
@@ -76,6 +80,8 @@ public:
     void setKnobRange(int lowest, int highest);
     /// How far apart the knob's speeds are, in WPM. Used from the next time it's turned.
     void setKnobInterval(int interval);
+    /// Whether the knob sets the speed. Turning it on uses the knob's current position.
+    void setKnobEnabled(bool enabled);
     void setRadio(int radio);
     void clearSentText();
 
@@ -96,10 +102,13 @@ private:
     int queued() const { return int(pending.size() + inFlight.size()); }
     void publishQueue();
     void clearQueue();
+    void countKeyed(int characters);
     bool write(std::initializer_list<int> values);
     void configure();
     void sendSpeed();
     void sendKnobRange();
+    void setPaddling(bool paddling);
+    void setKnobWpm(std::optional<int> wpm);
     void sendPinConfig();
     void pump();
     void handleStatus(int byte);
@@ -113,13 +122,16 @@ private:
     std::shared_ptr<KeyerPort> port;
     std::deque<char> pending;
     std::deque<char> inFlight;
+    /// How many characters of each message haven't been keyed, oldest message first.
+    std::deque<int> messagesLeft;
+    /// The next character keyed for us starts a new line in sentText.
+    bool startNewLine = false;
     /// Total length of the text being sent, in dits. Zero when none is.
     int batchLength = 0;
     int knobLowest = 5;
     int knobHighest = 40;
     int knobInterval = 2;
-    /// The speed last set by the knob. Empty until it reports after connecting or a new range.
-    std::optional<int> knobSpeed;
+    bool knobEnabled = true;
     bool xoff = false;
     bool paddleBreakIn = false;
     std::function<void()> cancelConnectTimeout;

@@ -11,25 +11,34 @@ private slots:
     void expandsFieldsAndDropsTx() {
         const Macro macro{"CQ", "CQ DE <MYCALL> <grid><TX> "};
         QVERIFY(macro.sends());
-        QCOMPARE(macro.expand("W1AW", "FN31", 1), QString("CQ DE W1AW FN31"));
+        QCOMPARE(macro.expand({"W1AW", "FN31"}), QString("CQ DE W1AW FN31"));
         QVERIFY(!Macro({"A", "NAME "}).sends());
-        QCOMPARE(Macro({"A", "NAME "}).expand("", "", 1), QString("NAME "));
+        QCOMPARE(Macro({"A", "NAME "}).expand({}), QString("NAME "));
+    }
+
+    void fillsInTheOtherStation() {
+        const Macro macro{"HI", "<sta> DE <MYCALL> TU <NAM><TX>"};
+        QVERIFY(!macro.problem());
+        QCOMPARE(macro.expand({"W1AW", "", 1, "K1ABC", "Bob"}), QString("K1ABC DE W1AW TU Bob"));
+        QCOMPARE(macro.missing({"W1AW", "", 1, "", "Bob"}), QString("Needs Station"));
+        QCOMPARE(macro.missing({"W1AW", "", 1, "K1ABC", ""}), QString("Needs Name"));
+        QVERIFY(!macro.missing({"W1AW", "", 1, "K1ABC", "Bob"}));
     }
 
     void numbersQsos() {
         const Macro exchange{"EXCH", "5NN # #<TX>"};
-        QCOMPARE(exchange.expand("", "", 7), QString("5NN 007 007"));
-        QCOMPARE(exchange.expand("", "", 1234), QString("5NN 1234 1234"));
+        QCOMPARE(exchange.expand({"", "", 7}), QString("5NN 007 007"));
+        QCOMPARE(exchange.expand({"", "", 1234}), QString("5NN 1234 1234"));
         QVERIFY(!exchange.countsQso());
         const Macro thanks{"TU", "TU <next>DE <MYCALL><TX>"};
         QVERIFY(thanks.countsQso());
-        QCOMPARE(thanks.expand("W1AW", "", 7), QString("TU DE W1AW"));
+        QCOMPARE(thanks.expand({"W1AW", "", 7}), QString("TU DE W1AW"));
     }
 
     void blankFieldsBlockOnlyMacrosThatUseThem() {
-        QCOMPARE(Macro({"A", "<mycall>"}).missing("", "FN31"), QString("Needs My call"));
-        QCOMPARE(Macro({"A", "<GRID>"}).missing("W1AW", ""), QString("Needs grid square"));
-        QVERIFY(!Macro({"A", "73"}).missing("", ""));
+        QCOMPARE(Macro({"A", "<mycall>"}).missing({"", "FN31"}), QString("Needs My call"));
+        QCOMPARE(Macro({"A", "<GRID>"}).missing({"W1AW", ""}), QString("Needs grid square"));
+        QVERIFY(!Macro({"A", "73"}).missing({}));
     }
 
     void rejectsBadTags() {

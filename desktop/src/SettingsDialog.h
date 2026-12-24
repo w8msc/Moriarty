@@ -44,6 +44,9 @@ private:
     QSpinBox *knobLowest;
     QSpinBox *knobHighest;
     QSpinBox *knobInterval;
+    QLineEdit *logName;
+    QLabel *logNameProblem;
+    QLineEdit *logFolder;
     QButtonGroup *appearance;
     QGridLayout *macroRows;
 };

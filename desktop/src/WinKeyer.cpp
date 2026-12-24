@@ -119,6 +119,7 @@ void WinKeyer::dismissError() {
 void WinKeyer::send(const QString &text) {
     if (!current.isConnected) return;
     const Encoded encoded = encode(text);
+    if (!encoded.bytes.isEmpty()) messagesLeft.push_back(int(encoded.bytes.size()));
     for (char c : encoded.bytes) {
         pending.push_back(c);
         batchLength += morseLength(c);
@@ -132,7 +133,7 @@ void WinKeyer::send(const QString &text) {
 
 void WinKeyer::abort() {
     clearQueue();
-    paddleBreakIn = false;  // a way out if the end of a break-in is missed
+    setPaddling(false);  // a way out if the end of a break-in is missed
     publishQueue();
     if (write({clearBuffer})) write({keyImmediate, 0});
 }
@@ -152,6 +153,12 @@ void WinKeyer::setKnobRange(int lowest, int highest) {
 }
 
 void WinKeyer::setKnobInterval(int interval) { knobInterval = interval; }
+
+void WinKeyer::setKnobEnabled(bool enabled) {
+    if (enabled == knobEnabled) return;
+    knobEnabled = enabled;
+    if (enabled && current.knobWpm && *current.knobWpm != current.wpm) setWpm(*current.knobWpm);
+}
 
 void WinKeyer::setRadio(int radio) {
     if (radio == current.radio) return;
@@ -212,7 +219,22 @@ void WinKeyer::publishQueue() {
     setState(next);
 }
 
+/// Follows the messages as they're keyed, so that each gets its own line.
+void WinKeyer::countKeyed(int characters) {
+    while (characters > 0 && !messagesLeft.empty()) {
+        const int counted = std::min(characters, messagesLeft.front());
+        characters -= counted;
+        messagesLeft.front() -= counted;
+        if (messagesLeft.front() == 0) {
+            messagesLeft.pop_front();
+            startNewLine = true;
+        }
+    }
+}
+
 void WinKeyer::clearQueue() {
+    if (!messagesLeft.empty()) startNewLine = true;
+    messagesLeft.clear();
     pending.clear();
     inFlight.clear();
     batchLength = 0;
@@ -238,8 +260,21 @@ void WinKeyer::configure() {
 void WinKeyer::sendSpeed() { write({setSpeed, current.wpm}); }
 
 void WinKeyer::sendKnobRange() {
-    knobSpeed.reset();
+    setKnobWpm(std::nullopt);
     write({setupSpeedPot, knobLowest, knobHighest - knobLowest, 0});
+}
+
+void WinKeyer::setPaddling(bool paddling) {
+    paddleBreakIn = paddling;
+    KeyerState next = current;
+    next.isPaddling = paddling;
+    setState(next);
+}
+
+void WinKeyer::setKnobWpm(std::optional<int> wpm) {
+    KeyerState next = current;
+    next.knobWpm = wpm;
+    setState(next);
 }
 
 void WinKeyer::sendPinConfig() {
@@ -264,8 +299,11 @@ void WinKeyer::handleStatus(int byte) {
     const bool busy = byte & 0x04;
     // Only when it starts: status repeats, and text typed since then is kept.
     if (breakIn && !paddleBreakIn) clearQueue();
-    paddleBreakIn = breakIn;
-    if (!busy) inFlight.clear();  // when the keyer goes idle, nothing is left inside it
+    setPaddling(breakIn);
+    if (!busy) {  // when the keyer goes idle, nothing is left inside it
+        countKeyed(int(inFlight.size()));
+        inFlight.clear();
+    }
     KeyerState next = current;
     next.isBusy = busy;
     setState(next);
@@ -275,26 +313,43 @@ void WinKeyer::handleStatus(int byte) {
 /// The speed knob was turned. The keyer only reports it; the speed is ours to set. It moves to
 /// multiples of the interval, plus the ends of its range, so that it isn't too sensitive.
 void WinKeyer::handleSpeedPot(int byte) {
-    const int exact = std::min(knobLowest + (byte & 0x3F), knobHighest);
+    const std::optional<int> knobSpeed = current.knobWpm;
+    // Turned all the way, a knob can stop 1 short of the end of its range, so that counts as the end.
+    auto toEnd = [this](int wpm) {
+        const int margin = knobInterval > 1 ? 1 : 0;
+        if (wpm <= knobLowest + margin) return knobLowest;
+        return wpm >= knobHighest - margin ? knobHighest : wpm;
+    };
+    const int exact = toEnd(knobLowest + (byte & 0x3F));
     const bool atEnd = exact == knobLowest || exact == knobHighest;
     const int nearest = (exact + knobInterval / 2) / knobInterval * knobInterval;
-    const int wpm = atEnd ? exact : std::clamp(nearest, knobLowest, knobHighest);
+    const int wpm = atEnd ? exact : toEnd(nearest);
     if (wpm == knobSpeed) return;  // keep a speed set in the app until the knob really moves
     if (knobSpeed && !atEnd) {
         // Turn a little past halfway to the next speed, so it can't flicker between two.
         const int needed = std::min({knobInterval, knobInterval / 2 + 2, std::abs(wpm - *knobSpeed)});
         if (std::abs(exact - *knobSpeed) < needed) return;
     }
-    knobSpeed = wpm;
-    if (wpm != current.wpm) setWpm(wpm);
+    setKnobWpm(wpm);
+    if (knobEnabled && wpm != current.wpm) setWpm(wpm);
 }
 
 void WinKeyer::handleEcho(int byte) {
     KeyerState next = current;
+    // With nothing in flight this is the end of a character cut off by Stop, which belongs to
+    // the line before.
+    if (startNewLine && !inFlight.empty()) {
+        startNewLine = false;
+        while (next.sentText.endsWith(' ')) next.sentText.chop(1);
+        if (!next.sentText.isEmpty() && !next.sentText.endsWith('\n')) next.sentText.append('\n');
+    }
     next.sentText.append(QChar(byte));
     if (next.sentText.size() > sentLimit) next.sentText = next.sentText.right(sentKept);
     setState(next);
-    if (!inFlight.empty()) inFlight.pop_front();
+    if (!inFlight.empty()) {
+        inFlight.pop_front();
+        countKeyed(1);
+    }
     pump();
 }
 
@@ -315,6 +370,8 @@ void WinKeyer::teardown(bool discardingOutput) {
     next.isConnected = false;
     next.isConnecting = false;
     next.isBusy = false;
+    next.isPaddling = false;
+    next.knobWpm.reset();
     next.queuedCount = 0;
     next.isSending = false;
     next.progress = 0;

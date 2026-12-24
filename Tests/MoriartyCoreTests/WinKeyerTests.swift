@@ -207,7 +207,8 @@ final class WinKeyerTests: XCTestCase {
         let (fake, keyer) = await connected()
         fake.send((5...40).map { 0x80 | UInt8($0 - 5) })
         await wait("steps up") {
-            fake.received == ([5] + stride(from: 6, through: 40, by: 2)).flatMap { [2, UInt8($0)] }
+            // 1 from an end counts as the end, so there is no 6.
+            fake.received == ([5] + stride(from: 8, through: 40, by: 2)).flatMap { [2, UInt8($0)] }
         }
         fake.send([20, 21, 20, 19, 20, 21].map { 0x80 | ($0 - 5) })
         await wait("20") { keyer.wpm == 20 }

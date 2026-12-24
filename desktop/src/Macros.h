@@ -1,12 +1,23 @@
 #pragma once
 
-// Pure logic, ported from android/.../Macros.kt; keep the two in step. The QSO number is only here.
+// Pure logic, ported from android/.../Macros.kt; keep the two in step. The QSO number, station and name
+// are only here.
 
 #include <QList>
 #include <QString>
 #include <optional>
 
-/// A one-touch message. <MYCALL> and <GRID> are filled in when it's used. One ending in <TX> is
+/// What a macro's tags stand for.
+struct MacroValues {
+    QString myCall = {};
+    QString grid = {};
+    int qsoNumber = 1;
+    /// The other station's call and the operator's name.
+    QString station = {};
+    QString name = {};
+};
+
+/// A one-touch message. <MYCALL>, <GRID>, <STA> and <NAM> are filled in when it's used. One ending in <TX> is
 /// sent at once, along with whatever is in the text box; the rest are only added to the box.
 /// # is the next QSO number, as in N1MM, and <NEXT> moves on to the one after once it's sent.
 struct Macro {
@@ -16,6 +27,8 @@ struct Macro {
     static inline const QString tx = QStringLiteral("<TX>");
     static inline const QString myCall = QStringLiteral("<MYCALL>");
     static inline const QString grid = QStringLiteral("<GRID>");
+    static inline const QString station = QStringLiteral("<STA>");  // as in flwkey
+    static inline const QString name = QStringLiteral("<NAM>");
     static inline const QString number = QStringLiteral("#");
     static inline const QString next = QStringLiteral("<NEXT>");
     static constexpr int maxLabel = 6;
@@ -25,9 +38,9 @@ struct Macro {
     /// Whether using it finishes a QSO.
     bool countsQso() const { return message.contains(next, Qt::CaseInsensitive); }
     /// The text to send, without <TX> and <NEXT>.
-    QString expand(const QString &call, const QString &gridSquare, int qsoNumber) const;
+    QString expand(const MacroValues &values) const;
     /// Why it can't be used, or nothing.
-    std::optional<QString> missing(const QString &call, const QString &gridSquare) const;
+    std::optional<QString> missing(const MacroValues &values) const;
     /// What is wrong with the message, or nothing.
     std::optional<QString> problem() const;
 

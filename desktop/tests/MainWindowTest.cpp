@@ -2,9 +2,12 @@
 #include "MainWindow.h"
 #include "SerialPort.h"
 #include "SettingsDialog.h"
+#include "StatusLight.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -64,12 +67,31 @@ class MainWindowTest : public QObject {
         qFatal("No text box");
     }
 
+    QLineEdit *box(const QString &name) {
+        for (QLineEdit *field : window->findChildren<QLineEdit *>())
+            if (field->accessibleName() == name) return field;
+        qFatal("No box named %s", qPrintable(name));
+    }
+
+    QPushButton *button(const QString &text) {
+        for (QPushButton *each : window->findChildren<QPushButton *>())
+            if (each->text() == text) return each;
+        qFatal("No button named %s", qPrintable(text));
+    }
+
+    QByteArray log() {
+        QFile file(settings->logPath());
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
     QList<MacroEditor *> editors() { return window->findChildren<MacroEditor *>(); }
 
 private slots:
     void init() {
         const QString file = folder.filePath(QStringLiteral("%1.ini").arg(QTest::currentTestFunction()));
         settings = std::make_unique<AppSettings>(std::make_unique<QSettings>(file, QSettings::IniFormat));
+        settings->setLogFolder(folder.path());  // never the real log
+        settings->setLogName(QString(QTest::currentTestFunction()));
         keyer = std::make_unique<WinKeyer>(scheduler);
         window = std::make_unique<MainWindow>(*settings, *keyer);
         window->show();
@@ -164,6 +186,124 @@ private slots:
         QCOMPARE(settings->knobHighest(), 30);
     }
 
+    void lightsFollowTheKeyer() {
+        auto lit = [&](const QString &name) {
+            for (StatusLight *light : window->findChildren<StatusLight *>())
+                if (light->accessibleName().startsWith(name)) return light->isLit();
+            qFatal("No light");
+        };
+        auto port = std::make_shared<FakePort>();
+        auto reply = [&](const char *bytes, int count) { keyer->onData(port.get(), QByteArray(bytes, count)); };
+        keyer->connectTo(port);
+        reply("\x17", 1);
+        QVERIFY(!lit("Sending") && !lit("Paddle") && !lit("Text waiting"));
+        keyer->send("E");
+        reply("\xC4", 1);
+        QVERIFY(lit("Sending") && !lit("Paddle") && lit("Text waiting"));
+        reply("E\xC0", 2);
+        QVERIFY(!lit("Sending") && !lit("Text waiting"));
+        reply("\xC2\xC6\xC0", 3);  // over at once, but long enough to see
+        QVERIFY(lit("Paddle"));
+        QTRY_VERIFY(!lit("Paddle"));
+        reply("\xC2", 1);
+        QTest::qWait(700);
+        QVERIFY(lit("Paddle"));  // for as long as it's used
+        keyer->disconnect();
+        QVERIFY(!lit("Paddle"));
+    }
+
+    void knobCheckboxTurnsItOff() {
+        auto *useKnob = window->findChild<QCheckBox *>();
+        QVERIFY(useKnob && useKnob->isChecked());
+        auto port = std::make_shared<FakePort>();
+        keyer->connectTo(port);
+        keyer->onData(port.get(), QByteArray("\x17\x8F", 2));  // connected, knob at 20
+        QCOMPARE(keyer->state().wpm, 20);
+        useKnob->click();
+        QVERIFY(!settings->knobEnabled());
+        keyer->onData(port.get(), QByteArray("\x99", 1));
+        QCOMPARE(keyer->state().wpm, 20);
+        useKnob->click();
+        QCOMPARE(keyer->state().wpm, 30);
+    }
+
+    void macrosUseTheStationAndName() {
+        QPushButton *clear = button("Clear");
+        QVERIFY(!clear->isEnabled());
+
+        settings->updateMacro(0, {"HI", "<STA> GM <NAM>"});
+        QVERIFY(!macroButton(0)->isEnabled());
+        QTest::keyClicks(box("Station"), "k1abc /p!");  // no spaces or punctuation
+        QCOMPARE(box("Station")->text(), QString("K1ABC/P"));
+        QVERIFY(!macroButton(0)->isEnabled());
+        QTest::keyClicks(box("Name"), "Bob");
+        QVERIFY(macroButton(0)->isEnabled());
+        macroButton(0)->click();
+        QCOMPARE(inputText(), QString("K1ABC/P GM Bob"));
+
+        clear->click();
+        QVERIFY(box("Station")->text().isEmpty() && box("Name")->text().isEmpty());
+        QCOMPARE(inputText(), QString("K1ABC/P GM Bob"));  // left alone
+        QVERIFY(!clear->isEnabled() && !macroButton(0)->isEnabled());
+    }
+
+    void logsContacts() {
+        QPushButton *logIt = button("Log");
+        QVERIFY(!logIt->isEnabled());
+        box("Station")->setText("K1ABC");
+        logIt->click();  // no band yet
+        QVERIFY(log().isEmpty());
+        QCOMPARE(box("Station")->text(), QString("K1ABC"));
+        window->findChild<QMessageBox *>()->close();
+
+        settings->setBand("20m");
+        QCOMPARE(window->findChild<QComboBox *>()->currentText(), QString("20m"));
+        settings->updateMacro(0, {"EXCH", "5NN #<TX>"});
+        settings->updateMacro(1, {"TU", "TU<NEXT><TX>"});
+        auto port = std::make_shared<FakePort>();
+        keyer->connectTo(port);
+        keyer->onData(port.get(), QByteArray(1, 23));
+        auto use = [&](int index) {
+            QTest::qWait(TapGuard::afterStop);
+            macroButton(index)->click();
+        };
+        auto logged = [&](const QString &call) {
+            box("Station")->setText(call);
+            box("Exchange received")->setText("045");
+            logIt->click();
+            return log().split('\n').at(log().count('\n') - 1);
+        };
+
+        QVERIFY(!logged("K1ABC").contains("<STX"));  // no number was sent
+        QCOMPARE(settings->qsoNumber(), 1);
+        QVERIFY(box("Station")->text().isEmpty() && box("Exchange received")->text().isEmpty());
+
+        use(0);
+        QVERIFY(logged("K2DEF").contains("<STX:1>1 <SRX:2>45 "));
+        QCOMPARE(settings->qsoNumber(), 2);
+        use(1);  // TU after logging: the same QSO isn't counted twice
+        QCOMPARE(settings->qsoNumber(), 2);
+
+        use(0);
+        use(1);  // TU before logging
+        QCOMPARE(settings->qsoNumber(), 3);
+        QVERIFY(logged("K3GHI").contains("<STX:1>2 "));
+        QCOMPARE(settings->qsoNumber(), 3);
+        use(0);
+        use(1);
+        QCOMPARE(settings->qsoNumber(), 4);
+        QCOMPARE(log().count("<EOR>"), 3);
+    }
+
+    void keepsTheContactIfItCantBeSaved() {
+        settings->setBand("20m");
+        settings->setLogFolder(folder.filePath("missing"));
+        box("Station")->setText("K1ABC");
+        button("Log")->click();
+        QVERIFY(window->findChild<QMessageBox *>()->text().contains("doesn't exist"));
+        QCOMPARE(box("Station")->text(), QString("K1ABC"));
+    }
+
     void countsContestQsos() {
         QSpinBox *number = nullptr;
         for (QSpinBox *box : window->findChildren<QSpinBox *>())
@@ -202,6 +342,18 @@ private slots:
         QCOMPARE(sentBy(0), QString("5NN 057 "));
         number->stepDown();
         QCOMPARE(settings->qsoNumber(), 56);
+    }
+
+    void helpShowsCutNumbers() {
+        QAction *help = nullptr;
+        for (QAction *action : window->findChildren<QAction *>())
+            if (action->text() == QStringLiteral("&Cut Numbers…")) help = action;
+        QVERIFY(help);
+        help->trigger();
+        auto *shown = window->findChild<QMessageBox *>();
+        QVERIFY(shown->isVisible() && !shown->isModal());
+        QCOMPARE(shown->text().count("<tr>"), 11);
+        QCOMPARE(shown->text().count("<img"), 18);  // 10 digits and 8 cut letters
     }
 
     void aboutShowsTheVersion() {

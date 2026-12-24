@@ -239,7 +239,10 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
      */
     private fun handleSpeedPot(byte: Int) {
         val highest = POT_LOWEST + POT_RANGE
-        val exact = (POT_LOWEST + (byte and 0x3F)).coerceAtMost(highest)
+        var exact = (POT_LOWEST + (byte and 0x3F)).coerceAtMost(highest)
+        // Turned all the way, a knob can stop 1 short of the end of its range.
+        if (exact <= POT_LOWEST + 1) exact = POT_LOWEST
+        else if (exact >= highest - 1) exact = highest
         val atEnd = exact == POT_LOWEST || exact == highest
         val nearest = (exact + POT_INTERVAL / 2) / POT_INTERVAL * POT_INTERVAL
         val wpm = if (atEnd) exact else nearest.coerceIn(POT_LOWEST, highest)

@@ -19,11 +19,19 @@ The apps that do the same job:
   Return adds more text while sending. Stop (or Esc on the Mac) ends keying at once and discards
   unsent text.
 - Speed control (5-60 WPM), which also follows the keyer's speed knob (5-40 WPM in steps of 2; the
-  desktop app can change the range and steps in Settings), and Radio 1 / Radio 2 selection.
+  desktop app can change the range and steps in Settings, or ignore the knob), and Radio 1 / Radio 2 selection.
 - Ten macros in two rows of five, edited in Settings (in the desktop app, also by right-clicking a macro button):
   - `<MYCALL>` and `<GRID>` are filled in from Settings; a macro that needs an empty field is disabled.
   - A macro ending in `<TX>` sends the text box plus the macro at once. Otherwise it fills the text box.
   - Labels are up to 6 characters.
+- Station and Name boxes (desktop app) for the other operator. `<STA>` and `<NAM>` in a macro send them.
+- Log (desktop app): **Log** (Ctrl+L, ⌘L on the Mac) adds the contact to an ADIF file, with the time in UTC, band, reports,
+  and the QSO number if one was sent, then moves on to the next number. The file name and folder are in Settings; the
+  usual one is `moriarty.adi` in Documents. **Clear** empties the boxes without logging.
+- **Help > Cut Numbers…** (desktop app) lists the letters used in place of digits, such as T for 0 and N for 9.
+- The desktop app shows each message sent on its own line.
+- Status lights (desktop app): sending, paddle in use, and text waiting to be keyed. The speed the knob is set to is
+  shown beside **Use knob**.
 - Contest QSO numbers (desktop app): the main window shows the next number, starting at 001.
   `#` in a macro sends it, and `<NEXT>` in a macro that ends in `<TX>` adds 1 after sending. For example, `5NN #<TX>` for the
   exchange and `TU <NEXT><TX>` to finish the QSO. Type a number or use the arrows to correct it.

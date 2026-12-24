@@ -7,6 +7,8 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -47,6 +49,14 @@ QButtonGroup *choices(QBoxLayout *layout, const QList<std::pair<int, QString>> &
     return group;
 }
 
+/// What a macro would send, with stand-ins for the station and name in the main window.
+MacroValues previewValues(const AppSettings &settings) {
+    MacroValues values = settings.macroValues();
+    values.station = QStringLiteral("[station]");
+    values.name = QStringLiteral("[name]");
+    return values;
+}
+
 /// A macro's message: one line of text, wrapped to show 3 rows of 100 characters.
 class MessageBox : public QPlainTextEdit {
 public:
@@ -85,7 +95,7 @@ SettingsDialog::SettingsDialog(AppSettings &settings, WinKeyer &keyer, QWidget *
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(tabs);
     layout->addWidget(buttons);
-    resize(560, 480);
+    resize(560, 600);
 
     QObject::connect(&keyer, &WinKeyer::stateChanged, this, &SettingsDialog::followKeyer);
     QObject::connect(&settings, &AppSettings::changed, this, &SettingsDialog::showMacros);
@@ -163,6 +173,37 @@ QWidget *SettingsDialog::generalTab() {
                      [this](int interval) { settings.setKnobInterval(interval); });
     layout->addWidget(knobBox);
 
+    auto *logBox = new QGroupBox(QStringLiteral("Log"));
+    auto *logForm = new QFormLayout(logBox);
+    logForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    logName = new QLineEdit;
+    logName->setAccessibleName(QStringLiteral("Log file name"));
+    logNameProblem = problemLabel(QStringLiteral("Not saved: enter a file name without / \\ or :"));
+    logFolder = new QLineEdit;
+    logFolder->setReadOnly(true);
+    logFolder->setAccessibleName(QStringLiteral("Log folder"));
+    auto *choose = new QPushButton(QStringLiteral("Choose…"));
+    auto *folderRow = new QHBoxLayout;
+    folderRow->addWidget(logFolder, 1);
+    folderRow->addWidget(choose);
+    logForm->addRow(QStringLiteral("File name (ADIF)"), logName);
+    logForm->addRow(QString(), logNameProblem);
+    logForm->addRow(QStringLiteral("Folder"), folderRow);
+    QObject::connect(logName, &QLineEdit::textEdited, this,
+                     [this](const QString &text) { logNameProblem->setVisible(!settings.setLogName(text)); });
+    QObject::connect(logName, &QLineEdit::editingFinished, this, [this] {  // show the .adi, or the name still in use
+        logName->setText(settings.logName());
+        logNameProblem->hide();
+    });
+    QObject::connect(choose, &QPushButton::clicked, this, [this] {
+        const QString chosen =
+            QFileDialog::getExistingDirectory(this, QStringLiteral("Folder for the log"), settings.logFolder());
+        if (chosen.isEmpty()) return;
+        settings.setLogFolder(chosen);
+        logFolder->setText(QDir::toNativeSeparators(chosen));
+    });
+    layout->addWidget(logBox);
+
     auto *colorsBox = new QGroupBox(QStringLiteral("Appearance"));
     auto *colorsLayout = new QHBoxLayout(colorsBox);
     appearance = choices(colorsLayout, {{int(Appearance::System), QStringLiteral("System")},
@@ -194,6 +235,9 @@ void SettingsDialog::showEvent(QShowEvent *event) {
     gridProblem->hide();
     stopBits->button(settings.twoStopBits() ? 2 : 1)->setChecked(true);
     appearance->button(int(settings.appearance()))->setChecked(true);
+    logName->setText(settings.logName());
+    logNameProblem->hide();
+    logFolder->setText(QDir::toNativeSeparators(settings.logFolder()));
     showKnob();
     refreshPorts();
     QDialog::showEvent(event);
@@ -248,7 +292,7 @@ void SettingsDialog::showMacros() {
         auto *label = new QLabel(macro.isEmpty() ? QString() : macro.label);
         label->setMinimumWidth(60);
         auto *text = new QLabel(macro.isEmpty() ? QStringLiteral("(empty)") : macro.message);
-        if (auto missing = macro.missing(settings.myCall(), settings.grid())) {
+        if (auto missing = macro.missing(previewValues(settings))) {
             text->setText(text->text().toHtmlEscaped() +
                           QStringLiteral("<br><span style='color:#d03030'>%1</span>").arg(*missing));
             text->setTextFormat(Qt::RichText);
@@ -288,9 +332,11 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
     form->addRow(QStringLiteral("Message"), message);
     auto *tags = new QHBoxLayout;
     tags->addWidget(new QLabel(QStringLiteral("Insert:")));
-    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::number, Macro::next, Macro::tx}) {
+    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::station, Macro::name, Macro::number, Macro::next, Macro::tx}) {
         auto *button = new QPushButton(tag);
         button->setAutoDefault(false);
+        if (tag == Macro::station) button->setToolTip(QStringLiteral("The call in the Station box"));
+        if (tag == Macro::name) button->setToolTip(QStringLiteral("The name in the Name box"));
         if (tag == Macro::number) button->setToolTip(QStringLiteral("The next QSO number, like 001"));
         if (tag == Macro::next) button->setToolTip(QStringLiteral("Adds 1 to the QSO number after sending"));
         QObject::connect(button, &QPushButton::clicked, this, [this, tag] { insert(tag); });
@@ -336,11 +382,11 @@ void MacroEditor::check() {
     QString text;
     if (macro.isEmpty()) {
         text = QStringLiteral("Empty: the button does nothing.");
-    } else if (auto missing = macro.missing(settings.myCall(), settings.grid())) {
+    } else if (auto missing = macro.missing(previewValues(settings))) {
         text = *missing;
     } else {
         text = (macro.sends() ? QStringLiteral("Sends now: ") : QStringLiteral("Fills the box: ")) +
-               macro.expand(settings.myCall(), settings.grid(), settings.qsoNumber()).toUpper();
+               macro.expand(previewValues(settings)).toUpper();
         if (macro.countsQso()) text += QStringLiteral("\nThen adds 1 to the QSO number.");
     }
     preview->setText(text);

@@ -207,7 +207,7 @@ class WinKeyerTest {
         }
         for (exact in 5..40) turnTo(exact)
         for (exact in 40 downTo 5) turnTo(exact)
-        val up = listOf(5) + (6..40 step 2)
+        val up = listOf(5) + (8..40 step 2)  // 1 from an end counts as the end
         assertEquals(up + up.reversed().drop(1), speeds)
         for (exact in listOf(20, 21, 20, 19, 20, 21)) turnTo(exact)
         assertEquals(20, keyer.state.wpm)

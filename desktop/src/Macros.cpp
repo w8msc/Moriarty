@@ -12,11 +12,13 @@ QString trimmedEnd(const QString &text) {
     return text.left(end);
 }
 
-QString fill(QString text, const QString &call, const QString &gridSquare, int qsoNumber) {
+QString fill(QString text, const MacroValues &values) {
     return text.remove(Macro::next, Qt::CaseInsensitive)
-        .replace(Macro::number, qsoNumberText(qsoNumber))
-        .replace(Macro::myCall, call, Qt::CaseInsensitive)
-        .replace(Macro::grid, gridSquare, Qt::CaseInsensitive);
+        .replace(Macro::number, qsoNumberText(values.qsoNumber))
+        .replace(Macro::myCall, values.myCall, Qt::CaseInsensitive)
+        .replace(Macro::grid, values.grid, Qt::CaseInsensitive)
+        .replace(Macro::station, values.station, Qt::CaseInsensitive)
+        .replace(Macro::name, values.name, Qt::CaseInsensitive);
 }
 
 }  // namespace
@@ -27,15 +29,19 @@ QString Macro::body() const {
     return sends() ? trimmedEnd(message).chopped(tx.size()) : message;
 }
 
-QString Macro::expand(const QString &call, const QString &gridSquare, int qsoNumber) const {
-    return fill(body(), call, gridSquare, qsoNumber);
+QString Macro::expand(const MacroValues &values) const {
+    return fill(body(), values);
 }
 
-std::optional<QString> Macro::missing(const QString &call, const QString &gridSquare) const {
-    if (message.contains(myCall, Qt::CaseInsensitive) && call.isEmpty())
+std::optional<QString> Macro::missing(const MacroValues &values) const {
+    if (message.contains(myCall, Qt::CaseInsensitive) && values.myCall.isEmpty())
         return QStringLiteral("Needs My call");
-    if (message.contains(grid, Qt::CaseInsensitive) && gridSquare.isEmpty())
+    if (message.contains(grid, Qt::CaseInsensitive) && values.grid.isEmpty())
         return QStringLiteral("Needs grid square");
+    if (message.contains(station, Qt::CaseInsensitive) && values.station.isEmpty())
+        return QStringLiteral("Needs Station");
+    if (message.contains(name, Qt::CaseInsensitive) && values.name.isEmpty())
+        return QStringLiteral("Needs Name");
     return std::nullopt;
 }
 
@@ -43,9 +49,9 @@ std::optional<QString> Macro::problem() const {
     const QString text = body();
     if (text.contains(tx, Qt::CaseInsensitive)) return tx + " can only be used once, at the end.";
     if (countsQso() && !sends()) return QStringLiteral("%1 needs %2 at the end.").arg(next, tx);
-    const QString plain = fill(text, {}, {}, 1);
+    const QString plain = fill(text, {});
     if (plain.contains('<') || plain.contains('>'))
-        return QStringLiteral("Use only %1, %2, %3 and %4 in < >.").arg(myCall, grid, next, tx);
+        return QStringLiteral("Use only %1, %2, %3, %4, %5 and %6 in < >.").arg(myCall, grid, station, name, next, tx);
     const QString dropped = WinKeyer::encode(plain).dropped;
     if (!dropped.isEmpty()) return "No Morse equivalent: " + dropped;
     return std::nullopt;

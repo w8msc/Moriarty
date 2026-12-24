@@ -1,26 +1,35 @@
 #include "MainWindow.h"
 
+#include "Adif.h"
 #include "AppSettings.h"
 #include "SendButton.h"
 #include "SettingsDialog.h"
+#include "StatusLight.h"
 
 #include <QAccessible>
 #include <QApplication>
+#include <QBuffer>
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpressionValidator>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QStyle>
 #include <QStyleHints>
 #include <QSysInfo>
@@ -29,6 +38,35 @@
 namespace {
 
 bool blank(const QString &text) { return text.trimmed().isEmpty(); }
+
+/// Dots and dashes as a picture for rich text, since in most fonts they're tiny. A dash is as
+/// long as three dots, with a gap of one between them.
+QString morseImage(const QString &morse, const QColor &color) {
+    if (morse.isEmpty()) return {};
+    constexpr int unit = 9, sharpness = 3;  // drawn larger for high-resolution screens
+    int width = -unit;
+    for (QChar mark : morse) width += (mark == '.' ? 1 : 3) * unit + unit;
+    QImage image(width * sharpness, unit * sharpness, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(sharpness, sharpness);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    int x = 0;
+    for (QChar mark : morse) {
+        const int length = (mark == '.' ? 1 : 3) * unit;
+        painter.drawRoundedRect(QRectF(x, 0, length, unit), unit / 2.0, unit / 2.0);
+        x += length + unit;
+    }
+    painter.end();
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return QStringLiteral("<img src='data:image/png;base64,%1' width='%2' height='%3'>")
+        .arg(QString::fromLatin1(png.toBase64())).arg(width).arg(unit);
+}
 
 /// The next QSO number, shown as it's sent.
 class QsoNumberBox : public QSpinBox {
@@ -93,14 +131,16 @@ MainWindow::MainWindow(AppSettings &settings, WinKeyer &keyer, QWidget *parent)
     setWindowTitle(QStringLiteral("Moriarty"));
     buildMenus();
     setCentralWidget(buildContent());
-    setMinimumSize(620, 400);
-    resize(680, 460);
+    statusBar()->setSizeGripEnabled(false);
+    setMinimumSize(640, 480);
+    resize(720, 540);
 
     QObject::connect(&keyer, &WinKeyer::stateChanged, this, &MainWindow::showState);
     QObject::connect(&settings, &AppSettings::changed, this, &MainWindow::showMacros);
     auto setUpKnob = [&settings, &keyer] {
         keyer.setKnobInterval(settings.knobInterval());
         keyer.setKnobRange(settings.knobLowest(), settings.knobHighest());
+        keyer.setKnobEnabled(settings.knobEnabled());
     };
     QObject::connect(&settings, &AppSettings::changed, this, setUpKnob);
     setUpKnob();
@@ -124,6 +164,7 @@ void MainWindow::buildMenus() {
     exit->setMenuRole(QAction::QuitRole);
 
     QMenu *help = menuBar()->addMenu(QStringLiteral("&Help"));
+    help->addAction(QStringLiteral("&Cut Numbers…"), this, &MainWindow::showCutNumbers)->setMenuRole(QAction::NoRole);
     QAction *about = help->addAction(QStringLiteral("&About…"), this, &MainWindow::showAbout);
     about->setMenuRole(QAction::NoRole);  // stay here on a Mac too
 #ifdef Q_OS_MACOS
@@ -147,6 +188,22 @@ QWidget *MainWindow::buildContent() {
     QObject::connect(connectButton, &QPushButton::clicked, this, &MainWindow::connectOrDisconnect);
     top->addWidget(statusDot);
     top->addWidget(statusText);
+    top->addSpacing(16);
+    sendingLight = new StatusLight(QStringLiteral("Sending"), QColor(0xff, 0x95, 0x00),
+                                   QStringLiteral("The keyer is sending Morse code"));
+    paddleLight = new StatusLight(QStringLiteral("Paddle"), QColor(0x2f, 0x80, 0xed),
+                                  QStringLiteral("The paddle was used. This stops any text being sent."));
+    waitingLight = new StatusLight(QStringLiteral("Text waiting"), QColor(0xe0, 0xb0, 0x00),
+                                   QStringLiteral("There is text that hasn't been keyed yet"));
+    for (StatusLight *light : {sendingLight, paddleLight, waitingLight}) {
+        top->addWidget(light);
+        top->addSpacing(6);
+        needsConnection << light;
+    }
+    // Paddle reports can be over in an instant, so keep the light on long enough to see.
+    paddleHold.setSingleShot(true);
+    paddleHold.setInterval(600);
+    QObject::connect(&paddleHold, &QTimer::timeout, this, &MainWindow::showState);
     top->addStretch();
     top->addWidget(connectButton);
     layout->addLayout(top);
@@ -161,6 +218,16 @@ QWidget *MainWindow::buildContent() {
     speed->setAccessibleName(QStringLiteral("Speed"));
     QObject::connect(speed, &QSpinBox::valueChanged, &keyer, &WinKeyer::setWpm);
     controls->addWidget(speed);
+    useKnob = new QCheckBox(QStringLiteral("Use knob"));
+    useKnob->setToolTip(QStringLiteral("Let the knob on the keyer set the speed"));
+    useKnob->setFocusPolicy(Qt::NoFocus);  // keep typing in the text box
+    useKnob->setChecked(settings.knobEnabled());
+    QObject::connect(useKnob, &QCheckBox::toggled, &settings, &AppSettings::setKnobEnabled);
+    controls->addWidget(useKnob);
+    knobText = new QLabel;
+    knobText->setToolTip(QStringLiteral("The speed the knob is set to"));
+    knobText->setMinimumWidth(knobText->fontMetrics().horizontalAdvance(QStringLiteral("(40)")) + 4);
+    controls->addWidget(knobText);
     controls->addSpacing(20);
     auto *radioLabel = new QLabel(QStringLiteral("Radio"));
     controls->addWidget(radioLabel);
@@ -204,6 +271,72 @@ QWidget *MainWindow::buildContent() {
         menu.exec(sent->mapToGlobal(at));
     });
     layout->addWidget(sent, 1);
+
+    // The other station
+    auto *contact = new QHBoxLayout;
+    station = new QLineEdit;
+    station->setAccessibleName(QStringLiteral("Station"));
+    station->setToolTip(QStringLiteral("The other station's call. Macros send it for <STA>."));
+    station->setMaxLength(20);
+    station->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z0-9/]*")), station));
+    name = new QLineEdit;
+    name->setAccessibleName(QStringLiteral("Name"));
+    name->setToolTip(QStringLiteral("The operator's name. Macros send it for <NAM>."));
+    name->setMaxLength(30);
+    clearContact = new QPushButton(QStringLiteral("Clear"));
+    clearContact->setToolTip(QStringLiteral("Empty these boxes for the next station"));
+    clearContact->setFocusPolicy(Qt::NoFocus);
+    QObject::connect(station, &QLineEdit::textEdited, this, [this](const QString &text) {
+        const int cursor = station->cursorPosition();
+        station->setText(text.toUpper());
+        station->setCursorPosition(cursor);
+    });
+    for (QLineEdit *box : {station, name}) QObject::connect(box, &QLineEdit::textChanged, this, &MainWindow::showState);
+    QObject::connect(station, &QLineEdit::returnPressed, this, [this] { name->setFocus(); });
+    QObject::connect(name, &QLineEdit::returnPressed, this, [this] { input->setFocus(); });
+    QObject::connect(clearContact, &QPushButton::clicked, this, &MainWindow::clearQso);
+    contact->addWidget(new QLabel(QStringLiteral("Station")));
+    contact->addWidget(station, 1);
+    contact->addSpacing(8);
+    contact->addWidget(new QLabel(QStringLiteral("Name")));
+    contact->addWidget(name, 1);
+    contact->addWidget(clearContact);
+    layout->addLayout(contact);
+
+    // The rest of what's logged
+    auto *details = new QHBoxLayout;
+    auto addBox = [&](const QString &label, const QString &accessibleName, int width, const QString &text) {
+        auto *box = new QLineEdit(text);  // before connecting: the window isn't finished
+        box->setAccessibleName(accessibleName);
+        if (width) box->setFixedWidth(width);
+        details->addWidget(new QLabel(label));
+        details->addWidget(box, width ? 0 : 1);
+        QObject::connect(box, &QLineEdit::textChanged, this, &MainWindow::showState);
+        return box;
+    };
+    band = new QComboBox;
+    band->setAccessibleName(QStringLiteral("Band"));
+    band->addItem(QStringLiteral("Choose"), QString());
+    for (const QString &each : adifBands()) band->addItem(each, each);
+    band->setCurrentIndex(std::max(0, band->findData(settings.band())));
+    QObject::connect(band, &QComboBox::activated, this,
+                     [this](int row) { settings.setBand(band->itemData(row).toString()); });
+    details->addWidget(new QLabel(QStringLiteral("Band")));
+    details->addWidget(band);
+    rstSent = addBox(QStringLiteral("RST sent"), QStringLiteral("RST sent"), 48, QStringLiteral("599"));
+    rstReceived = addBox(QStringLiteral("Rcvd"), QStringLiteral("RST received"), 48, QStringLiteral("599"));
+    exchange = addBox(QStringLiteral("Exch rcvd"), QStringLiteral("Exchange received"), 0, QString());
+    exchange->setToolTip(QStringLiteral("The number or other exchange they sent"));
+    for (QLineEdit *box : {rstSent, rstReceived}) {
+        box->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[1-9]{0,3}")), box));
+    }
+    logButton = new QPushButton(QStringLiteral("Log"));
+    logButton->setShortcut(Qt::CTRL | Qt::Key_L);
+    logButton->setFocusPolicy(Qt::NoFocus);
+    QObject::connect(logButton, &QPushButton::clicked, this, &MainWindow::logQso);
+    QObject::connect(exchange, &QLineEdit::returnPressed, this, [this] { input->setFocus(); });
+    details->addWidget(logButton);
+    layout->addLayout(details);
 
     // Macros: two rows of five on F1-F10. Bold ones transmit at once; the others fill the box.
     auto *grid = new QGridLayout;
@@ -296,10 +429,15 @@ void MainWindow::showState() {
         text = state.firmwareVersion
                    ? QStringLiteral("WinKeyer %1.%2").arg(*state.firmwareVersion / 10).arg(*state.firmwareVersion % 10)
                    : QStringLiteral("WinKeyer");
-        if (state.isBusy) text += QStringLiteral(", sending");
-        color = state.isBusy ? QStringLiteral("orange") : QStringLiteral("#30b030");
+        color = QStringLiteral("#30b030");
     }
     statusText->setText(text);
+    sendingLight->set(state.isBusy);
+    if (state.isPaddling) paddleHold.start();
+    if (!state.isConnected) paddleHold.stop();
+    paddleLight->set(state.isPaddling || paddleHold.isActive());
+    waitingLight->set(state.queuedCount > 0);
+    knobText->setText(state.knobWpm ? QStringLiteral("(%1)").arg(*state.knobWpm) : QString());
     statusDot->setStyleSheet(QStringLiteral("background: %1; border-radius: 5px").arg(color));
 
     const QString action = state.isConnected || state.isConnecting ? QStringLiteral("Disconnect")
@@ -332,13 +470,19 @@ void MainWindow::showState() {
         QAccessible::updateAccessibility(&event);
     }
 
+    const auto standard = QStringLiteral("599");
+    clearContact->setEnabled(!station->text().isEmpty() || !name->text().isEmpty() || !exchange->text().isEmpty() ||
+                             rstSent->text() != standard || rstReceived->text() != standard);
+    logButton->setEnabled(!station->text().isEmpty());
+    logButton->setToolTip(QStringLiteral("Save this contact in %1").arg(settings.logPath()));
+
     if (state.isConnected && !wasConnected) input->setFocus();
     wasConnected = state.isConnected;
 
     for (QPushButton *button : macroButtons) {
         const int index = int(macroButtons.indexOf(button));
         const Macro &macro = settings.macros()[index];
-        const bool ready = !macro.isEmpty() && !macro.missing(settings.myCall(), settings.grid());
+        const bool ready = !macro.isEmpty() && !macro.missing(macroValues());
         button->setEnabled(ready && (!macro.sends() || state.isConnected));
     }
 
@@ -351,7 +495,49 @@ void MainWindow::showState() {
     }
 }
 
+void MainWindow::clearQso() {
+    for (QLineEdit *box : {station, name, exchange}) box->clear();
+    for (QLineEdit *box : {rstSent, rstReceived}) box->setText(QStringLiteral("599"));
+    numberSent.reset();
+    station->setFocus();
+}
+
+void MainWindow::logQso() {
+    if (station->text().isEmpty()) return;
+    if (settings.band().isEmpty()) {
+        band->setFocus();
+        return showProblem(QStringLiteral("Not logged"), QStringLiteral("Choose the band first."));
+    }
+    const Qso qso{.station = station->text(),
+                  .name = name->text(),
+                  .time = QDateTime::currentDateTimeUtc(),
+                  .band = settings.band(),
+                  .rstSent = rstSent->text(),
+                  .rstReceived = rstReceived->text(),
+                  .numberSent = numberSent,
+                  .exchangeReceived = exchange->text(),
+                  .myCall = settings.myCall(),
+                  .myGrid = settings.grid()};
+    if (const auto problem = appendToLog(settings.logPath(), qso))
+        return showProblem(QStringLiteral("Not logged"), *problem);
+    statusBar()->showMessage(QStringLiteral("Logged %1 on %2 at %3 UTC")
+                                 .arg(qso.station, qso.band, qso.time.toString(QStringLiteral("HH:mm"))), 8000);
+    // A macro with <NEXT> may have moved on already.
+    if (numberSent == settings.qsoNumber()) {
+        settings.setQsoNumber(settings.qsoNumber() + 1);
+        countedByLog = true;
+    }
+    clearQso();
+}
+
+void MainWindow::showProblem(const QString &title, const QString &text) {
+    auto *box = new QMessageBox(QMessageBox::Warning, title, text, QMessageBox::Ok, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+}
+
 void MainWindow::showMacros() {
+    band->setCurrentIndex(std::max(0, band->findData(settings.band())));
     // Only when it differs, so as not to disturb a number being typed.
     if (qsoNumber->value() != settings.qsoNumber()) qsoNumber->setValue(settings.qsoNumber());
     const QList<Macro> &macros = settings.macros();
@@ -386,16 +572,32 @@ void MainWindow::showMacros() {
     }
 }
 
+MacroValues MainWindow::macroValues() const {
+    MacroValues values = settings.macroValues();
+    values.station = station->text().trimmed();
+    values.name = name->text().trimmed();
+    return values;
+}
+
 void MainWindow::useMacro(int index) {
     const Macro &macro = settings.macros()[index];
-    if (macro.isEmpty() || macro.missing(settings.myCall(), settings.grid())) return;
-    const QString text = joinText(input->text(), macro.expand(settings.myCall(), settings.grid(), settings.qsoNumber()));
+    if (macro.isEmpty() || macro.missing(macroValues())) return;
+    const QString text = joinText(input->text(), macro.expand(macroValues()));
+    const std::optional<int> number =
+        macro.message.contains(Macro::number) ? std::optional(settings.qsoNumber()) : std::nullopt;
     if (!macro.sends()) {
+        if (number) numberSent = number;
         input->setText(text);
         input->setFocus();
     } else if (guard.macro(index, now())) {
         const bool finishesQso = macro.countsQso();
-        if (submit(text) && finishesQso) settings.setQsoNumber(settings.qsoNumber() + 1);
+        if (!submit(text)) return;
+        if (number) {
+            numberSent = number;
+            countedByLog = false;
+        }
+        if (finishesQso && !countedByLog) settings.setQsoNumber(settings.qsoNumber() + 1);
+        if (finishesQso) countedByLog = false;
     }
 }
 
@@ -442,6 +644,55 @@ void MainWindow::showSettings() {
     settingsDialog->show();
     settingsDialog->raise();
     settingsDialog->activateWindow();
+}
+
+/// Not modal, so it can stay open while operating.
+void MainWindow::showCutNumbers() {
+    if (!cutNumbersBox) {
+        struct Digit {
+            const char *digit, *morse, *cut, *cutMorse;
+        };
+        static constexpr Digit digits[] = {
+            {"1", ".----", "A", ".-"},   {"2", "..---", "U", "..-"}, {"3", "...--", "V", "...-"},
+            {"4", "....-", "", ""},      {"5", ".....", "E", "."},   {"6", "-....", "", ""},
+            {"7", "--...", "B", "-..."}, {"8", "---..", "D", "-.."}, {"9", "----.", "N", "-."},
+            {"0", "-----", "T", "-"},
+        };
+        auto code = [this](const char *morse) {
+            return morseImage(QString::fromLatin1(morse), palette().color(QPalette::WindowText));
+        };
+        QString rows;
+        for (const Digit &each : digits) {
+            const QString cut = QString::fromUtf8(each.cut);
+            rows += QStringLiteral("<tr><td align='center' valign='middle' class='big'>%1</td><td valign='middle'>%2</td>"
+                                   "<td align='center' valign='middle' class='big'>%3</td><td valign='middle'>%4</td></tr>")
+                        .arg(QString::fromUtf8(each.digit), code(each.morse),
+                             cut.isEmpty() ? QStringLiteral("none") : cut, code(each.cutMorse));
+        }
+        cutNumbersBox = new QMessageBox(this);
+        cutNumbersBox->setAttribute(Qt::WA_DeleteOnClose);
+        cutNumbersBox->setModal(false);
+        cutNumbersBox->setWindowTitle(QStringLiteral("Cut Numbers"));
+        cutNumbersBox->setTextFormat(Qt::RichText);
+        cutNumbersBox->setText(
+            QStringLiteral("<style>.big { font-size: 18pt; font-weight: bold; }"
+                           "p, th { font-size: 14pt; }</style>"
+                           "<h1>Cut numbers</h1>"
+                           "<p style='font-weight:normal'>Short letters sent in place of long digits.</p>"
+                           "<table cellpadding='6' style='font-weight:normal'>"
+                           "<tr><th>Digit</th><th>Morse</th><th>Cut</th><th>Morse</th></tr>%1</table>"
+                           "<p style='font-weight:normal'><b>T</b> and <b>N</b> are the most common, then <b>A</b>. "
+                           "The rest are rarer.</p>"
+                           "<p style='font-weight:normal'>5NN = 599 &nbsp; TT1 = 001 &nbsp; 1T = 10 &nbsp; "
+                           "NA = 91</p>"
+                           "<p style='font-weight:normal'>Type the letters in a macro to send them, as in 5NN. "
+                           "# always sends full digits.</p>")
+                .arg(rows));
+        cutNumbersBox->setStandardButtons(QMessageBox::Close);
+    }
+    cutNumbersBox->show();
+    cutNumbersBox->raise();
+    cutNumbersBox->activateWindow();
 }
 
 /// Not modal, so that Stop can still be used while it's open.

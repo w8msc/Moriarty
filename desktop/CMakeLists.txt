@@ -13,17 +13,20 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets SerialPort Test)
 add_library(moriarty_core STATIC
     src/WinKeyer.cpp src/WinKeyer.h
     src/Macros.cpp src/Macros.h
+    src/Adif.cpp src/Adif.h
     src/AppSettings.cpp src/AppSettings.h
     src/SerialPort.cpp src/SerialPort.h
 )
 target_include_directories(moriarty_core PUBLIC src)
 target_link_libraries(moriarty_core PUBLIC Qt6::Core Qt6::SerialPort)
 target_compile_options(moriarty_core PUBLIC -Wall -Wextra)
+target_compile_definitions(moriarty_core PRIVATE MORIARTY_VERSION="${PROJECT_VERSION}")
 
 add_executable(Moriarty MACOSX_BUNDLE
     src/main.cpp
     src/MainWindow.cpp src/MainWindow.h
     src/SendButton.cpp src/SendButton.h
+    src/StatusLight.cpp src/StatusLight.h
     src/SettingsDialog.cpp src/SettingsDialog.h
 )
 target_compile_definitions(Moriarty PRIVATE MORIARTY_VERSION="${PROJECT_VERSION}")
@@ -45,7 +48,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 enable_testing()
-foreach(name WinKeyerTest MacroTest SettingsTest SerialPortTest)
+foreach(name WinKeyerTest AdifTest MacroTest SettingsTest SerialPortTest)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} PRIVATE moriarty_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
@@ -55,6 +58,7 @@ add_executable(MainWindowTest
     tests/MainWindowTest.cpp
     src/MainWindow.cpp src/MainWindow.h
     src/SendButton.cpp src/SendButton.h
+    src/StatusLight.cpp src/StatusLight.h
     src/SettingsDialog.cpp src/SettingsDialog.h
 )
 target_compile_definitions(MainWindowTest PRIVATE MORIARTY_VERSION="${PROJECT_VERSION}")

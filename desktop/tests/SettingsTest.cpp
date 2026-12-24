@@ -34,10 +34,18 @@ private slots:
         QVERIFY(settings->setKnobInterval(3));
         QVERIFY(!settings->setKnobInterval(0));
         QVERIFY(!settings->setKnobInterval(6));
+        QVERIFY(settings->knobEnabled());
+        settings->setKnobEnabled(false);
         QCOMPARE(settings->qsoNumber(), 1);
         QVERIFY(settings->setQsoNumber(42));
         QVERIFY(!settings->setQsoNumber(0));
         QVERIFY(!settings->setQsoNumber(10000));
+        QCOMPARE(settings->logName(), QString("moriarty.adi"));
+        QVERIFY(!settings->logFolder().isEmpty() && settings->band().isEmpty());
+        QVERIFY(settings->setLogName("contest"));
+        for (const char *bad : {"", " ", "a/b", "..", "a:b"}) QVERIFY2(!settings->setLogName(bad), bad);
+        settings->setLogFolder("/tmp/logs");
+        settings->setBand("40m");
         settings->updateMacro(9, {"HI", "HI OM"});
         settings.reset();
 
@@ -50,7 +58,10 @@ private slots:
         QCOMPARE(again->knobLowest(), 12);
         QCOMPARE(again->knobHighest(), 35);
         QCOMPARE(again->knobInterval(), 3);
+        QVERIFY(!again->knobEnabled());
         QCOMPARE(again->qsoNumber(), 42);
+        QCOMPARE(again->logPath(), QString("/tmp/logs/contest.adi"));
+        QCOMPARE(again->band(), QString("40m"));
         QCOMPARE(again->macros()[9], Macro({"HI", "HI OM"}));
         QCOMPARE(again->macros()[0], starterMacros()[0]);
     }

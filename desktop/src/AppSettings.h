@@ -28,9 +28,19 @@ public:
     int knobHighest() const { return highest; }
     /// How far apart the knob's speeds are, in WPM.
     int knobInterval() const { return interval; }
+    /// Whether the knob sets the speed.
+    bool knobEnabled() const { return knob; }
     /// The number for the next QSO in a contest, 1 to 9999.
     int qsoNumber() const { return qso; }
     static constexpr int maxQsoNumber = 9999;
+    /// For macros, without the station and name, which aren't saved.
+    MacroValues macroValues() const { return {call, gridSquare, qso, {}, {}}; }
+    /// The band contacts are logged on. Empty until one is chosen.
+    QString band() const { return chosenBand; }
+    QString logFolder() const { return folder; }
+    QString logName() const { return fileName; }
+    /// Where contacts are saved.
+    QString logPath() const;
     const QList<Macro> &macros() const { return saved; }
 
     /// Saves a valid or blank call and returns true, or leaves the old one alone.
@@ -43,8 +53,13 @@ public:
     bool setKnobRange(int newLowest, int newHighest);
     /// Saves an interval of 1 to 5 WPM and returns true, or leaves the old one alone.
     bool setKnobInterval(int newInterval);
+    void setKnobEnabled(bool enabled);
     /// Saves a number, or leaves the old one alone if it's out of range.
     bool setQsoNumber(int number);
+    void setBand(const QString &band);
+    void setLogFolder(const QString &folder);
+    /// Saves a file name, adding .adi if needed, or leaves the old one alone if it can't be used.
+    bool setLogName(const QString &name);
     void updateMacro(int index, const Macro &macro);
 
 signals:
@@ -60,6 +75,10 @@ private:
     int lowest = 5;
     int highest = 40;
     int interval = 2;
+    bool knob = true;
     int qso = 1;
+    QString chosenBand;
+    QString folder;
+    QString fileName;
     QList<Macro> saved;
 };

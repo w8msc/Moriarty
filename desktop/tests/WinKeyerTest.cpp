@@ -258,8 +258,8 @@ private slots:
         QTest::addColumn<QList<int>>("up");
         QTest::newRow("1") << 1 << 5 << 10 << bytes({5, 6, 7, 8, 9, 10});
         QTest::newRow("2") << 2 << 5 << 40
-                           << bytes({5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40});
-        QTest::newRow("3") << 3 << 5 << 20 << bytes({5, 6, 9, 12, 15, 18, 20});
+                           << bytes({5, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40});
+        QTest::newRow("3") << 3 << 5 << 20 << bytes({5, 9, 12, 15, 18, 20});
         QTest::newRow("4") << 4 << 5 << 22 << bytes({5, 8, 12, 16, 20, 22});
         QTest::newRow("5") << 5 << 5 << 40 << bytes({5, 10, 15, 20, 25, 30, 35, 40});
         QTest::newRow("uneven ends") << 5 << 12 << 33 << bytes({12, 15, 20, 25, 30, 33});
@@ -276,6 +276,89 @@ private slots:
         QList<int> expected = up;
         for (qsizetype i = up.size() - 2; i >= 0; --i) expected << up[i];
         QCOMPARE(sweep(lowest, highest), expected);
+    }
+
+    void knobReachesItsEndsWhenItStopsShort() {
+        connected();
+        keyer->setKnobRange(10, 40);
+        reply({0x80 | 10});
+        QCOMPARE(state().wpm, 20);
+        reply({0x80 | 1});  // 11, as seen from a Mortty turned all the way down
+        QCOMPARE(state().wpm, 10);
+        reply({0x80 | 2});
+        QCOMPARE(state().wpm, 12);
+        reply({0x80 | 29});
+        QCOMPARE(state().wpm, 40);
+        keyer->setKnobInterval(1);  // every speed counts
+        reply({0x80 | 1});
+        QCOMPARE(state().wpm, 11);
+    }
+
+    void showsEachMessageOnItsOwnLine() {
+        connected();
+        auto echoAll = [&] {
+            for (qsizetype i = 0; i < port->received.size(); ++i) reply({port->received[i]});
+            port->received.clear();
+        };
+        keyer->send("5NN 001 ");
+        keyer->send("TU ");  // queued behind it
+        echoAll();
+        QCOMPARE(state().sentText, QString("5NN 001\nTU "));
+        reply({0xC0});
+        keyer->send("CQ TEST");
+        QVERIFY(!port->received.contains('\n'));  // only on the screen
+        reply({0xC4, 'C', 'Q'});
+        keyer->abort();
+        reply({0xC0, ' '});  // the character that was cut off
+        port->received.clear();
+        keyer->send("AGN ");
+        echoAll();
+        QCOMPARE(state().sentText, QString("5NN 001\nTU\nCQ\nAGN "));
+
+        keyer->clearSentText();
+        keyer->send("E");
+        reply({0xC4, 0xC0});  // its echo was lost
+        port->received.clear();
+        keyer->send("TT");
+        echoAll();
+        keyer->send("K");
+        echoAll();
+        QCOMPARE(state().sentText, QString("TT\nK"));
+    }
+
+    void reportsThePaddle() {
+        connected();
+        QVERIFY(!state().isPaddling);
+        reply({0xC2});
+        QVERIFY(state().isPaddling);
+        reply({0xC6});
+        QVERIFY(state().isPaddling && state().isBusy);
+        reply({0xC0});
+        QVERIFY(!state().isPaddling && !state().isBusy);
+        reply({0xC2});
+        keyer->abort();
+        QVERIFY(!state().isPaddling);
+        reply({0xC2});
+        keyer->disconnect();
+        QVERIFY(!state().isPaddling);
+    }
+
+    void knobCanBeTurnedOff() {
+        connected();
+        QVERIFY(!state().knobWpm);
+        reply({0x80 | 15});
+        QCOMPARE(state().wpm, 20);
+        keyer->setKnobEnabled(false);
+        reply({0x80 | 25});
+        QCOMPARE(state().wpm, 20);
+        QCOMPARE(state().knobWpm, 30);  // still shown
+        QVERIFY(state().sentText.isEmpty());
+        keyer->setWpm(33);
+        QCOMPARE(state().wpm, 33);
+        keyer->setKnobEnabled(true);  // goes to where the knob is now
+        QCOMPARE(state().wpm, 30);
+        reply({0x80 | 15});
+        QCOMPARE(state().wpm, 20);
     }
 
     void knobIgnoresSmallMoves() {
