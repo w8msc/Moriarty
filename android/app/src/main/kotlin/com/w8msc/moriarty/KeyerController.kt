@@ -18,6 +18,7 @@ import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.time.Instant
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,10 +43,17 @@ class KeyerController(private val context: Context) {
             val future = thread.schedule({ block() }, millis, TimeUnit.MILLISECONDS)
             ({ future.cancel(false); Unit })
         },
-        { mutableState.value = it },
+        {
+            showPaddle(it)
+            mutableState.value = it
+        },
     )
 
     val state: StateFlow<KeyerState> = mutableState
+    private val mutablePaddle = MutableStateFlow(false)
+    /** The paddle was used. Its reports can be over in an instant, so this lasts long enough to see. */
+    val paddleLight: StateFlow<Boolean> = mutablePaddle
+    private var paddleOff: ScheduledFuture<*>? = null
     val devices: StateFlow<List<UsbDevice>> = mutableDevices
 
     private var inForeground = false
@@ -74,6 +82,32 @@ class KeyerController(private val context: Context) {
             context, permission, IntentFilter(ACTION_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refresh()
+        applyKnob()
+    }
+
+    /** Runs on the keyer's thread. */
+    private fun showPaddle(state: KeyerState) {
+        if (state.isPaddling) {
+            paddleOff?.cancel(false)
+            paddleOff = null
+            mutablePaddle.value = true
+        } else if (!state.isConnected) {
+            mutablePaddle.value = false
+        } else if (mutablePaddle.value && paddleOff == null) {
+            paddleOff = thread.schedule({ paddleOff = null; mutablePaddle.value = false }, PADDLE_HOLD, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Passes the knob settings on. Call it after changing them. */
+    fun applyKnob() {
+        val range = settings.knobRange
+        val interval = settings.knobInterval
+        val enabled = settings.knobEnabled
+        post {
+            it.setKnobInterval(interval)
+            it.setKnobRange(range.first, range.last)
+            it.setKnobEnabled(enabled)
+        }
     }
 
     /** Runs [action] on the keyer's thread. */
@@ -216,6 +250,7 @@ class KeyerController(private val context: Context) {
     }
 
     private companion object {
+        const val PADDLE_HOLD = 600L
         const val ACTION_PERMISSION = "com.w8msc.moriarty.USB_PERMISSION"
     }
 }

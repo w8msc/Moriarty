@@ -282,6 +282,55 @@ class AppTest {
         rule.waitUntil(5000) { received.toList() == listOf(0x0A, 0x0B, 0) }
     }
 
+    private fun reply(vararg bytes: Int) =
+        controller.post { it.onData(port, ByteArray(bytes.size) { i -> bytes[i].toByte() }) }
+
+    private fun waitFor(description: String) =
+        rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun lightsFollowTheKeyer() {
+        rule.onNodeWithContentDescription("Sending off").assertExists()
+        connect()
+        reply(0xC2, 0xC0)  // over at once, but still seen
+        waitFor("Paddle on")
+        waitFor("Paddle off")
+        reply(0xC4)
+        waitFor("Sending on")
+        controller.post { it.send("CQ") }
+        waitFor("Text waiting on")
+        reply(0xC0)
+        waitFor("Sending off")
+        waitFor("Text waiting off")
+    }
+
+    @Test fun knobCanBeSetUpAndIgnored() {
+        connect()
+        reply(0x80 or 15)
+        rule.waitUntil(5000) { controller.state.value.knobWpm == 20 }
+        rule.onNodeWithText("Use knob (20)").assertIsOn().performClick()
+        rule.onNodeWithText("Use knob (20)").assertIsOff()
+        reply(0x80 or 25)
+        rule.waitUntil(5000) { controller.state.value.knobWpm == 30 }
+        rule.onNodeWithText("20 WPM").assertExists()
+        received.clear()
+        menu("Settings")
+        rule.onNodeWithContentDescription("Lower Minimum").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Raise Minimum").performClick()
+        rule.onNodeWithContentDescription("Lower Maximum").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Raise Interval").performScrollTo().performClick()
+        rule.onNodeWithText("3 WPM").assertExists()
+        rule.waitUntil(5000) { received.toList() == listOf(5, 6, 34, 0, 5, 6, 33, 0) }
+        val again = AppSettings(rule.activity.getSharedPreferences("settings", 0))
+        assertEquals(listOf(6..39, 3, false), listOf(again.knobRange, again.knobInterval, again.knobEnabled))
+    }
+
+    @Test fun cutNumbersAreShown() {
+        menu("Cut numbers")
+        rule.onNodeWithContentDescription("dash dash dash dash dot").assertExists()
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithText("Close").assertDoesNotExist()
+    }
+
     @Test fun aboutShowsTheVersion() {
         menu("About")
         rule.onNodeWithText("Version 0.1", substring = true).assertExists()

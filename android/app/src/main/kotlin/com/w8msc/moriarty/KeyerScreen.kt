@@ -4,9 +4,11 @@ import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +98,7 @@ private fun KeyerScreen(
     val upper: @Composable ColumnScope.(Boolean) -> Unit = { fill ->
         TopBar(controller, state, openSettings, exit)
         Controls(controller, state)
+        Lights(controller, state)
         val scroll = rememberScrollState()
         LaunchedEffect(state.sentText, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
         SelectionContainer(
@@ -279,17 +283,20 @@ private fun TopBar(controller: KeyerController, state: KeyerState, openSettings:
 private fun MainMenu(openSettings: () -> Unit, exit: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showCutNumbers by rememberSaveable { mutableStateOf(false) }
     Box {
         IconButton({ open = true }, Modifier.semantics { contentDescription = "Menu" }) {
             Text("⋮", fontSize = 24.sp)
         }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text("Settings") }, { open = false; openSettings() })
+            DropdownMenuItem({ Text("Cut numbers") }, { open = false; showCutNumbers = true })
             DropdownMenuItem({ Text("About") }, { open = false; showAbout = true })
             HorizontalDivider()
             DropdownMenuItem({ Text("Exit") }, { open = false; exit() })
         }
     }
+    if (showCutNumbers) CutNumbers { showCutNumbers = false }
     if (showAbout) {
         val context = LocalContext.current
         val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -310,8 +317,7 @@ private fun MainMenu(openSettings: () -> Unit, exit: () -> Unit) {
 private fun statusText(state: KeyerState): String {
     if (state.isConnecting) return "Connecting…"
     if (!state.isConnected) return "Not connected"
-    val version = state.firmwareVersion?.let { "WinKeyer ${it / 10}.${it % 10}" } ?: "WinKeyer"
-    return if (state.isBusy) "$version, sending" else version
+    return state.firmwareVersion?.let { "WinKeyer ${it / 10}.${it % 10}" } ?: "WinKeyer"
 }
 
 @Composable
@@ -329,6 +335,46 @@ private fun Controls(controller: KeyerController, state: KeyerState) {
             FilterChip(state.radio == radio, { controller.post { it.setRadio(radio) } }, { Text("$radio") },
                 enabled = on, modifier = Modifier.semantics { contentDescription = "Radio $radio" })
         }
+    }
+}
+
+/** What the keyer is doing, and whether its knob sets the speed. */
+@Composable
+private fun Lights(controller: KeyerController, state: KeyerState) {
+    val paddle by controller.paddleLight.collectAsState()
+    val settings = controller.settings
+    FlowRow(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Light("Sending", Color(0xFFFF9500), state.isBusy, state.isConnected)
+        Light("Paddle", Color(0xFF2F80ED), paddle, state.isConnected)
+        Light("Text waiting", Color(0xFFE0B000), state.queuedCount > 0, state.isConnected)
+        Row(
+            Modifier.toggleable(settings.knobEnabled, role = Role.Checkbox) {
+                settings.updateKnobEnabled(it)
+                controller.applyKnob()
+            }.heightIn(min = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(settings.knobEnabled, null)
+            Text("Use knob" + (state.knobWpm?.let { " ($it)" } ?: ""), Modifier.padding(start = 4.dp), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun Light(name: String, color: Color, lit: Boolean, enabled: Boolean) {
+    val text = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = "$name ${if (lit) "on" else "off"}" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(12.dp).background(if (lit) color else Color.Transparent, CircleShape)
+                .border(1.dp, if (lit) color else text.copy(alpha = 0.38f), CircleShape)
+        )
+        Text(name, Modifier.padding(start = 4.dp), color = text, fontSize = 13.sp)
     }
 }
 

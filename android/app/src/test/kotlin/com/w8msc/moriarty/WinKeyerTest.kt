@@ -199,23 +199,101 @@ class WinKeyerTest {
     }
 
     @Test fun knobMovesByTheInterval() {
+        class Case(val interval: Int, val lowest: Int, val highest: Int, val up: List<Int>)
         connected()
-        val speeds = mutableListOf<Int>()
-        fun turnTo(exact: Int) {
-            reply(0x80 or (exact - 5))
-            if (speeds.lastOrNull() != keyer.state.wpm) speeds += keyer.state.wpm
+        for (case in listOf(
+            Case(1, 5, 10, (5..10).toList()),
+            Case(2, 5, 40, listOf(5) + (8..40 step 2)),  // 1 from an end counts as the end
+            Case(3, 5, 20, listOf(5, 9, 12, 15, 18, 20)),
+            Case(4, 5, 22, listOf(5, 8, 12, 16, 20, 22)),
+            Case(5, 5, 40, (5..40 step 5).toList()),
+            Case(5, 12, 33, listOf(12, 15, 20, 25, 30, 33)),
+        )) {
+            keyer.setKnobInterval(case.interval)
+            keyer.setKnobRange(case.lowest, case.highest)
+            val speeds = mutableListOf<Int>()
+            for (exact in (case.lowest..case.highest) + (case.lowest..case.highest).reversed()) {
+                reply(0x80 or (exact - case.lowest))
+                if (speeds.lastOrNull() != keyer.state.wpm) speeds += keyer.state.wpm
+            }
+            assertEquals(case.up + case.up.reversed().drop(1), speeds)
         }
-        for (exact in 5..40) turnTo(exact)
-        for (exact in 40 downTo 5) turnTo(exact)
-        val up = listOf(5) + (8..40 step 2)  // 1 from an end counts as the end
-        assertEquals(up + up.reversed().drop(1), speeds)
-        for (exact in listOf(20, 21, 20, 19, 20, 21)) turnTo(exact)
+    }
+
+    @Test fun knobIgnoresSmallMoves() {
+        connected()  // the interval is 2 unless set
+        fun turnTo(vararg speeds: Int) = speeds.forEach { reply(0x80 or (it - 5)) }
+        turnTo(20, 21, 20, 19, 20, 21)
         assertEquals(20, keyer.state.wpm)
         keyer.setWpm(33)
         turnTo(19)  // a nudge doesn't undo a speed set in the app
         assertEquals(33, keyer.state.wpm)
         turnTo(22)
         assertEquals(22, keyer.state.wpm)
+        keyer.setKnobInterval(5)
+        turnTo(20, 22, 23, 22, 23, 18, 17)  // near the halfway points
+        assertEquals(20, keyer.state.wpm)
+    }
+
+    @Test fun knobReachesItsEndsWhenItStopsShort() {
+        connected()
+        keyer.setKnobRange(10, 40)
+        for ((offset, wpm) in listOf(10 to 20, 1 to 10, 2 to 12, 29 to 40)) {
+            reply(0x80 or offset)
+            assertEquals(wpm, keyer.state.wpm)
+        }
+        keyer.setKnobInterval(1)  // every speed counts
+        reply(0x81)
+        assertEquals(11, keyer.state.wpm)
+    }
+
+    @Test fun knobRangeCanChange() {
+        keyer.setKnobRange(15, 30)
+        port.expect()  // not connected yet
+        keyer.connect(port)
+        reply(23)
+        assertEquals(listOf(0x05, 15, 15, 0), port.received.subList(6, 10))
+        port.received.clear()
+        keyer.setKnobRange(15, 30)  // no change
+        port.expect()
+        keyer.setKnobRange(20, 50)
+        port.expect(0x05, 20, 30, 0)
+        reply(0x8A)
+        assertEquals(30, keyer.state.wpm)
+    }
+
+    @Test fun knobCanBeTurnedOff() {
+        connected()
+        assertNull(keyer.state.knobWpm)
+        reply(0x80 or 15)
+        assertEquals(20, keyer.state.wpm)
+        keyer.setKnobEnabled(false)
+        reply(0x80 or 25)
+        assertEquals(20, keyer.state.wpm)
+        assertEquals(30, keyer.state.knobWpm)  // still shown
+        keyer.setWpm(33)
+        assertEquals(33, keyer.state.wpm)
+        keyer.setKnobEnabled(true)  // goes to where the knob is now
+        assertEquals(30, keyer.state.wpm)
+        keyer.disconnect()
+        assertNull(keyer.state.knobWpm)
+    }
+
+    @Test fun reportsThePaddle() {
+        connected()
+        assertFalse(keyer.state.isPaddling)
+        reply(0xC2)
+        assertTrue(keyer.state.isPaddling)
+        reply(0xC6)
+        assertTrue(keyer.state.isPaddling && keyer.state.isBusy)
+        reply(0xC0)
+        assertFalse(keyer.state.isPaddling || keyer.state.isBusy)
+        reply(0xC2)
+        keyer.abort()
+        assertFalse(keyer.state.isPaddling)
+        reply(0xC2)
+        keyer.disconnect()
+        assertFalse(keyer.state.isPaddling)
     }
 
     @Test fun failedSendDisconnects() {

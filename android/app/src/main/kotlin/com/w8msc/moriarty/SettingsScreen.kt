@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,21 @@ fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> 
         Heading("Keyer")
         KeyerSettings(controller, idle = !state.isConnected && !state.isConnecting)
 
+        Heading("Keyer's speed knob")
+        val range = settings.knobRange
+        Stepper("Minimum", "${range.first} WPM", range.first > 5, range.first < range.last - 1) {
+            settings.updateKnobRange(range.first + it..range.last)
+            controller.applyKnob()
+        }
+        Stepper("Maximum", "${range.last} WPM", range.last > range.first + 1, range.last < 60) {
+            settings.updateKnobRange(range.first..range.last + it)
+            controller.applyKnob()
+        }
+        Stepper("Interval", "${settings.knobInterval} WPM", settings.knobInterval > 1, settings.knobInterval < 5) {
+            settings.updateKnobInterval(settings.knobInterval + it)
+            controller.applyKnob()
+        }
+
         Heading("Log")
         LogSettings(settings)
 
@@ -86,6 +102,21 @@ fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> 
         }
     }
     editing?.let { index -> MacroEditor(settings, index) { editing = null } }
+}
+
+/** A value with − and + beside it. [change] is given -1 or 1. */
+@Composable
+private fun Stepper(label: String, value: String, canLower: Boolean, canRaise: Boolean, change: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        TextButton({ change(-1) }, Modifier.semantics { contentDescription = "Lower $label" }, enabled = canLower) {
+            Text("−", fontSize = 22.sp)
+        }
+        Text(value, Modifier.widthIn(min = 64.dp), textAlign = TextAlign.Center)
+        TextButton({ change(1) }, Modifier.semantics { contentDescription = "Raise $label" }, enabled = canRaise) {
+            Text("+", fontSize = 22.sp)
+        }
+    }
 }
 
 @Composable

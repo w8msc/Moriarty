@@ -29,6 +29,8 @@ There are no ready-made downloads yet; each guide covers building the app and in
 - Type text and press **Send**. The button becomes **Stop**, with a progress bar, while the keyer sends.
 - **Stop** ends keying at once and throws away what hasn't been sent.
 - Set the speed from 5 to 60 WPM in the app, or turn the keyer's own knob. Switch between Radio 1 and Radio 2.
+- **Use knob** follows or ignores the knob. Its range and step size are in Settings (usually 5 to 40 WPM in steps of 2).
+- Lights show sending, paddle use, and text waiting to be sent.
 - Disconnecting, quitting, or leaving the Android app clears the keyer and releases the key.
 
 **Macros**
@@ -53,13 +55,11 @@ reports, exchange and any number sent. Choose the band yourself; Moriarty can't 
 `moriarty.adi` in your Documents folder unless you change the name or folder in Settings. **Clear** empties the boxes
 without logging.
 
+**Cut numbers** in the menu lists the letters used in place of digits, such as T for 0 and N for 9.
+
 **Only in the desktop app**
 
-- Lights that show sending, paddle use, and text waiting to be sent
-- **Use knob**, to follow or ignore the keyer's speed knob, with its range and step size in Settings (the usual range is
-  5 to 40 WPM in steps of 2)
 - Each message on its own line in the sent text
-- **Help > Cut Numbers…**, the letters used in place of digits, such as T for 0 and N for 9
 - Right-click a macro button to edit it
 
 ## Shortcuts (desktop app)
@@ -78,7 +78,7 @@ without logging.
 
 The desktop app on a Mac and the Android app on a Pixel 9a have both been used with a Mortty v5. An earlier
 Linux version was built and tested on Debian 13, but not with a real keyer. On Android, the newest parts (logging,
-Station and Name, and QSO numbers) have only been tested with a simulated keyer. K1EL and K3NG keyers haven't been tried.
+Station and Name, QSO numbers, lights and knob settings) have only been tested with a simulated keyer. K1EL and K3NG keyers haven't been tried.
 
 ## Building and testing
 
@@ -110,7 +110,8 @@ first, and the desktop app is meant to replace it.
 
 The keyer and macro logic exists in each app and must be changed in all of them together: `WinKeyer.cpp`,
 `WinKeyer.kt` and `WinKeyer.swift`; `Macros.cpp`, `Macros.kt` and
-`AppSettings.swift`. Logging is in `Adif.cpp` and `Adif.kt`. The SwiftUI app has no logging, Station or Name, or QSO numbers.
+`AppSettings.swift`. Logging is in `Adif.cpp` and `Adif.kt`. The SwiftUI app has no logging, Station or Name, QSO numbers,
+lights or knob settings.
 
 ## Known issues
 

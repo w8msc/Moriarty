@@ -32,6 +32,17 @@ class AppSettings(private val prefs: SharedPreferences) {
         Appearance.entries.find { it.name == prefs.getString("appearance", null) } ?: Appearance.SYSTEM
     )
         private set
+    /** The speeds at the two ends of the keyer's speed knob, in WPM. */
+    var knobRange by mutableStateOf(
+        (prefs.getInt("knobLowest", 5)..prefs.getInt("knobHighest", 40)).takeIf(::isKnobRange) ?: 5..40
+    )
+        private set
+    /** How far apart the knob's speeds are, in WPM. */
+    var knobInterval by mutableStateOf(prefs.getInt("knobInterval", 2).takeIf { it in KNOB_INTERVALS } ?: 2)
+        private set
+    /** Whether the knob sets the speed. */
+    var knobEnabled by mutableStateOf(prefs.getBoolean("knobEnabled", true))
+        private set
     /** The next QSO number to send. */
     var qsoNumber by mutableStateOf(prefs.getInt("qsoNumber", 1).coerceIn(1, MAX_QSO))
         private set
@@ -80,6 +91,24 @@ class AppSettings(private val prefs: SharedPreferences) {
         prefs.edit().putString("appearance", value.name).apply()
     }
 
+    /** Saves a usable range, or leaves the old one alone. */
+    fun updateKnobRange(range: IntRange) {
+        if (!isKnobRange(range)) return
+        knobRange = range
+        prefs.edit().putInt("knobLowest", range.first).putInt("knobHighest", range.last).apply()
+    }
+
+    fun updateKnobInterval(interval: Int) {
+        if (interval !in KNOB_INTERVALS) return
+        knobInterval = interval
+        prefs.edit().putInt("knobInterval", interval).apply()
+    }
+
+    fun updateKnobEnabled(enabled: Boolean) {
+        knobEnabled = enabled
+        prefs.edit().putBoolean("knobEnabled", enabled).apply()
+    }
+
     fun updateQsoNumber(number: Int) {
         qsoNumber = number.coerceIn(1, MAX_QSO)
         prefs.edit().putInt("qsoNumber", qsoNumber).apply()
@@ -116,5 +145,7 @@ class AppSettings(private val prefs: SharedPreferences) {
 
     companion object {
         const val MAX_QSO = 99999
+        val KNOB_INTERVALS = 1..5
+        fun isKnobRange(range: IntRange) = range.first >= 5 && range.first < range.last && range.last <= 60
     }
 }
