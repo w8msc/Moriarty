@@ -75,16 +75,16 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
         }
     }
 
+    /**
+     * Stops sending, releases the key, returns the keyer to standalone mode and closes the port.
+     * Also used when leaving the app, before Android can freeze or kill it.
+     */
     fun disconnect() {
-        // Key-up in case something else left the key down.
-        if (state.isConnected && write(KEY_IMMEDIATE, 0)) write(ADMIN, HOST_CLOSE)
+        if (state.isConnected) {
+            abort()  // otherwise the keyer would finish the text in its buffer
+            write(ADMIN, HOST_CLOSE)
+        }
         teardown()
-    }
-
-    /** Stops everything before Android can freeze or kill the app. */
-    fun suspend() {
-        if (state.isConnected) abort()
-        disconnect()
     }
 
     /** The port failed or was unplugged. Ignored unless [lostPort] is the current one. */
@@ -202,8 +202,8 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     }
 
     private fun sendPinConfig() {
-        // PTT + sidetone + key output. The output bits match the Mac app and K3NG; the mapping
-        // to jacks is unconfirmed on hardware, and K1EL's datasheet has the two swapped.
+        // PTT + sidetone + key output. The output bits match the Mac app and K3NG, and Radio 1
+        // was confirmed on a Mortty v5. K1EL's datasheet has the two swapped.
         write(PIN_CONFIG, 0x01 or 0x02 or (if (state.radio == 1) 0x04 else 0x08))
     }
 

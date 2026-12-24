@@ -122,7 +122,7 @@ class KeyerController(private val context: Context) {
         if (state.value.isConnected) resumeWith = lastConnect
         // Android may freeze the process soon, so wait, but not long enough to hang the app.
         try {
-            thread.submit { keyer.suspend() }.get(2, TimeUnit.SECONDS)
+            thread.submit { keyer.disconnect() }.get(2, TimeUnit.SECONDS)
         } catch (_: Exception) {
             // Any error is in the state, and is shown on return.
         }

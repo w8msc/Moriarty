@@ -218,10 +218,21 @@ final class WinKeyerTests: XCTestCase {
         XCTAssertFalse(keyer.isConnected)
     }
 
-    func testCleanDisconnectDeliversKeyUpAndHostClose() async {
+    func testIdleDisconnectSendsTheSame() async {
         let (fake, keyer) = await connected()
         keyer.disconnect()
-        await wait("last bytes") { fake.received == [0x0B, 0, 0x00, 0x03] }
+        await wait("last bytes") { fake.received == [0x0A, 0x0B, 0, 0x00, 0x03] }
+        XCTAssertNil(keyer.errorMessage)
+    }
+
+    func testDisconnectWhileSendingClearsTheKeyer() async {
+        let (fake, keyer) = await connected()
+        keyer.send("CQ")
+        await wait("text") { fake.received == Array("CQ".utf8) }
+        fake.clear()
+        keyer.disconnect()
+        await wait("last bytes") { fake.received == [0x0A, 0x0B, 0, 0x00, 0x03] }
+        XCTAssertFalse(keyer.isSending)
         XCTAssertNil(keyer.errorMessage)
     }
 

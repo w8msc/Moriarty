@@ -89,14 +89,11 @@ void WinKeyer::connectTo(std::shared_ptr<KeyerPort> newPort) {
 }
 
 void WinKeyer::disconnect() {
-    // Key-up in case something else left the key down.
-    if (current.isConnected && write({keyImmediate, 0})) write({admin, hostClose});
+    if (current.isConnected) {
+        abort();  // otherwise the keyer would finish the text in its buffer
+        write({admin, hostClose});
+    }
     teardown();
-}
-
-void WinKeyer::suspend() {
-    if (current.isConnected) abort();
-    disconnect();
 }
 
 void WinKeyer::onPortLost(const KeyerPort *lostPort) {
@@ -229,8 +226,8 @@ void WinKeyer::configure() {
 void WinKeyer::sendSpeed() { write({setSpeed, current.wpm}); }
 
 void WinKeyer::sendPinConfig() {
-    // PTT + sidetone + key output. The output bits match K3NG; the mapping to jacks is
-    // unconfirmed on hardware, and K1EL's datasheet has the two swapped.
+    // PTT + sidetone + key output. The output bits match K3NG, and Radio 1 was
+    // confirmed on a Mortty v5. K1EL's datasheet has the two swapped.
     write({pinConfig, 0x01 | 0x02 | (current.radio == 1 ? 0x04 : 0x08)});
 }
 

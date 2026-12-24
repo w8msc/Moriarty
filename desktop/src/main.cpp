@@ -16,7 +16,7 @@ int main(int argc, char *argv[]) {
     QtScheduler scheduler;
     WinKeyer keyer(scheduler);
     // Clear the keyer's buffer, release the key and return it to standalone mode.
-    QObject::connect(&app, &QApplication::aboutToQuit, &keyer, &WinKeyer::suspend);
+    QObject::connect(&app, &QApplication::aboutToQuit, &keyer, &WinKeyer::disconnect);
 
     MainWindow window(settings, keyer);
     window.show();

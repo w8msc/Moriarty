@@ -192,19 +192,19 @@ class WinKeyerTest {
         assertEquals(0, keyer.state.queuedCount)
     }
 
-    @Test fun leavingWhileSendingClearsTheKeyer() {
+    @Test fun disconnectWhileSendingClearsTheKeyer() {
         connected()
         keyer.send("CQ")
         port.received.clear()
-        keyer.suspend()
-        port.expect(0x0A, 0x0B, 0, 0x0B, 0, 0, 3)
+        keyer.disconnect()
+        port.expect(0x0A, 0x0B, 0, 0, 3)
         assertTrue(port.closed && !keyer.state.isSending)
     }
 
-    @Test fun disconnectSendsKeyUpAndHostClose() {
+    @Test fun idleDisconnectSendsTheSame() {
         connected()
         keyer.disconnect()
-        port.expect(0x0B, 0, 0, 3)
+        port.expect(0x0A, 0x0B, 0, 0, 3)
         assertNull(keyer.state.error)
     }
 

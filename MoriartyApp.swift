@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Release the key and send "host close" so the keyer returns to standalone mode.
+        // Stop sending, release the key and send "host close" so the keyer returns to standalone mode.
         keyer.disconnect()
     }
 }

@@ -7,8 +7,10 @@ The apps that do the same job:
 - **Android** (Jetpack Compose, Android 8.0 / API 26 or later), connects to the keyer over USB OTG.
 - **Mac** (SwiftUI, macOS 14 or later), in the top folder. The desktop app is meant to replace it.
 
-> **Status:** no app has been used with a real keyer yet. Tests run against software fakes that
-> do not emulate keyer firmware. Try it into a dummy load first.
+> **Status:** the desktop app's keyer code has been tried on a Mortty v5 from a Mac, with no radio
+> connected: connecting, sending, Stop, Disconnect and Radio 1/2. The Mac (SwiftUI) and Android apps
+> have not been used with a real keyer. The automated tests use software fakes that do not emulate
+> keyer firmware. Try it into a dummy load first.
 
 ## Features
 
@@ -121,7 +123,7 @@ The keyer and macro logic exists in each app and must be changed in all of them 
 ## Known issues
 
 - Radio 1 / Radio 2 follow K3NG's port mapping, which is the reverse of the K1EL WinKeyer 2 datasheet.
-  On a K1EL keyer they may key the opposite jacks.
+  Radio 1 was confirmed on a Mortty v5. On a K1EL keyer they may key the opposite jacks.
 - If the app crashes or is killed while sending, the keyer may finish sending its buffered text.
 - The desktop app switches the port away from 1200 baud before closing it, so that a Mortty v5 isn't
   rebooted into its bootloader when DTR drops. Whether the Mortty needs this is unconfirmed, and the

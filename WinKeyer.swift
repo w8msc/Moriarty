@@ -37,9 +37,8 @@ final class WinKeyer {
     }
 
     /// Pin configuration bits.
-    /// ⚠️ VERIFY keyOut1/keyOut2 against the "Set PinConfig" section of the
-    /// WK2 datasheet and on your Mortty. If choosing Radio 1 keys the Radio 2
-    /// jack, swap these two values.
+    /// The output bits match K3NG, and Radio 1 was confirmed on a Mortty v5.
+    /// K1EL's WK2 datasheet has the two swapped.
     private enum PinConfig {
         static let ptt: UInt8      = 0x01
         static let sidetone: UInt8 = 0x02
@@ -202,9 +201,11 @@ final class WinKeyer {
         }
     }
 
+    /// Stops sending, releases the key, returns the keyer to standalone mode and
+    /// closes the port. Also used when quitting.
     func disconnect() {
-        // Key-up in case something else left the key down.
-        if isConnected, port?.write([Cmd.keyImmediate, 0]) == true {
+        if isConnected {
+            abort()  // otherwise the keyer would finish the text in its buffer
             port?.write([Cmd.admin, Admin.hostClose])
         }
         teardown()

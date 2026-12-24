@@ -233,19 +233,19 @@ private slots:
         QCOMPARE(state().queuedCount, 0);
     }
 
-    void quittingWhileSendingClearsTheKeyer() {
+    void disconnectWhileSendingClearsTheKeyer() {
         connected();
         keyer->send("CQ");
         port->received.clear();
-        keyer->suspend();
-        QCOMPARE(port->received, bytes({0x0A, 0x0B, 0, 0x0B, 0, 0, 3}));
+        keyer->disconnect();
+        QCOMPARE(port->received, bytes({0x0A, 0x0B, 0, 0, 3}));
         QVERIFY(port->closed && !state().isSending);
     }
 
-    void disconnectSendsKeyUpAndHostClose() {
+    void idleDisconnectSendsTheSame() {
         connected();
         keyer->disconnect();
-        QCOMPARE(port->received, bytes({0x0B, 0, 0, 3}));
+        QCOMPARE(port->received, bytes({0x0A, 0x0B, 0, 0, 3}));
         QVERIFY(!state().error);
     }
 

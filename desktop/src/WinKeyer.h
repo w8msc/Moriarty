@@ -59,9 +59,9 @@ public:
     const KeyerState &state() const { return current; }
 
     void connectTo(std::shared_ptr<KeyerPort> newPort);
+    /// Stops sending, releases the key, returns the keyer to standalone mode and closes the
+    /// port. Also used when quitting the app.
     void disconnect();
-    /// Clears the keyer's buffer and disconnects, for quitting the app.
-    void suspend();
     /// The port failed or was unplugged. Ignored unless `lostPort` is the current one.
     void onPortLost(const KeyerPort *lostPort);
     void fail(const QString &message);

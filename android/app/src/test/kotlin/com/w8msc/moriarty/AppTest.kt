@@ -129,7 +129,7 @@ class AppTest {
     @Test fun leavingTheAppReleasesTheKey() {
         connect()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        assertEquals(listOf(0x0A, 0x0B, 0, 0x0B, 0, 0, 3), received.toList())
+        assertEquals(listOf(0x0A, 0x0B, 0, 0, 3), received.toList())
         assertFalse(controller.state.value.isConnected)
     }
 
@@ -169,7 +169,7 @@ class AppTest {
         rule.waitUntil(5000) { text(received) == "CQ" }
         received.clear()
         menu("Exit")
-        assertEquals(listOf(0x0A, 0x0B, 0, 0x0B, 0, 0, 3), received.toList())
+        assertEquals(listOf(0x0A, 0x0B, 0, 0, 3), received.toList())
         assertFalse(controller.state.value.isConnected)
         assertTrue(rule.activity.isFinishing)
     }
