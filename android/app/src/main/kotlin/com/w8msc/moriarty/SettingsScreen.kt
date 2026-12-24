@@ -30,9 +30,8 @@ private val PLAIN_TYPING = KeyboardOptions(
 )
 
 private val TAGS = listOf(
-    Macro.MYCALL to "my call", Macro.GRID to "my grid square", Macro.STATION to "the call in Station",
-    Macro.NAME to "the name in Name", Macro.NUMBER to "the QSO number",
-    Macro.NEXT to "then count this QSO", Macro.TX to "send at once",
+    Macro.MYCALL to "My call", Macro.STATION to "Station", Macro.NUMBER to "QSO number", Macro.NAME to "",
+    Macro.GRID to "", Macro.LOG to "", Macro.TX to "",
 )
 
 /** What a macro would send, with stand-ins for the station and name on the main screen. */
@@ -221,7 +220,7 @@ private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
 
     fun insert(tag: String) {
         val text = message.text
-        // <TX> only works at the end, so that's where it goes.
+        // {TX} only works at the end, so that's where it goes.
         val (start, end) = if (tag == Macro.TX) text.length to text.length
             else message.selection.min to message.selection.max
         message = TextFieldValue(text.replaceRange(start, end, tag), TextRange(start + tag.length))
@@ -240,13 +239,18 @@ private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
                     message, { message = it }, label = { Text("Message") }, isError = problem != null,
                     supportingText = problem?.let { { Text(it) } }, keyboardOptions = PLAIN_TYPING,
                 )
+                Text(
+                    "Tap to add. ${Macro.STATION} and ${Macro.NAME} send what's in the Station and Name boxes. " +
+                        "${Macro.LOG} logs the contact. ${Macro.TX} sends at once.",
+                    fontSize = 13.sp,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((tag, meaning) in TAGS) {
+                    for ((tag, title) in TAGS) {
                         OutlinedButton(
-                            { insert(tag) }, Modifier.semantics { contentDescription = "Insert $tag, $meaning" },
+                            { insert(tag) }, Modifier.semantics { contentDescription = "Insert $tag $title".trim() },
                             contentPadding = PaddingValues(8.dp),
                         ) {
-                            Text(tag, fontSize = 12.sp)
+                            Text("$tag  $title".trim(), fontSize = 12.sp)
                         }
                     }
                 }
@@ -255,7 +259,8 @@ private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
                         macro.isEmpty -> "Empty: the button does nothing."
                         else -> macro.missing(previewValues(settings))
                             ?: ((if (macro.sends) "Sends now: " else "Fills the box: ") +
-                                macro.expand(previewValues(settings)).uppercase())
+                                macro.expand(previewValues(settings)).uppercase() +
+                                (if (macro.logs) "\nThen logs the contact." else ""))
                     }
                 )
             }

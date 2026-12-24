@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -85,7 +86,9 @@ private fun KeyerScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var draft by draftState
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val screen = LocalConfiguration.current
+    val landscape = screen.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val sideBySide = landscape && screen.screenWidthDp >= 600
     val setDraft = { text: String -> draft = TextFieldValue(text, TextRange(text.length)) }
     val submit = { text: String ->
         if (state.isConnected && text.isNotBlank()) {
@@ -94,11 +97,12 @@ private fun KeyerScreen(
         }
     }
 
-    // Everything above the macros. [fill] gives the sent text whatever height is left over.
-    val upper: @Composable ColumnScope.(Boolean) -> Unit = { fill ->
-        TopBar(controller, state, openSettings, exit)
+    val controls: @Composable ColumnScope.() -> Unit = {
         Controls(controller, state)
         Lights(controller, state)
+    }
+    // The sent text and the contact. [fill] gives the text whatever height is left over.
+    val contactPart: @Composable ColumnScope.(Boolean) -> Unit = { fill ->
         val scroll = rememberScrollState()
         LaunchedEffect(state.sentText, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
         SelectionContainer(
@@ -120,7 +124,7 @@ private fun KeyerScreen(
         }
         ContactBoxes(controller)
     }
-    val lower: @Composable ColumnScope.() -> Unit = {
+    val macros: @Composable ColumnScope.(Dp) -> Unit = { height ->
         if (state.droppedText.isNotEmpty()) {
             Text(
                 "Not sent (no Morse equivalent): ${state.droppedText}",
@@ -129,7 +133,7 @@ private fun KeyerScreen(
             )
         }
         val contact = controller.contact
-        MacroButtons(controller.settings, contact.values, state.isConnected) { index, macro ->
+        MacroButtons(controller.settings, contact.values, state.isConnected, height) { index, macro ->
             val text = joinText(draft.text, macro.expand(contact.values))
             if (!macro.sends) {
                 setDraft(text)
@@ -137,8 +141,11 @@ private fun KeyerScreen(
             } else if (guard.macro(index, SystemClock.uptimeMillis()) && state.isConnected && text.isNotBlank()) {
                 submit(text)
                 contact.used(macro)
+                if (macro.logs) controller.log()
             }
         }
+    }
+    val input: @Composable ColumnScope.() -> Unit = {
         OutlinedTextField(
             draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Text to send") },
@@ -159,29 +166,56 @@ private fun KeyerScreen(
     }
 
     val spacing = Arrangement.spacedBy(8.dp)
-    if (landscape) {
-        // It doesn't all fit, so the whole screen scrolls.
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = spacing,
-        ) {
-            upper(false)
-            lower()
+    val whole = Modifier.safeDrawingPadding().padding(16.dp)
+    if (sideBySide) {
+        // Stop and the text box stay in reach on the right, even with the keyboard up.
+        Row(whole, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            FillOrScroll(Modifier.weight(1f).fillMaxHeight(), enough = 420.dp) { fill ->
+                TopBar(controller, state, openSettings, exit)
+                contactPart(fill)
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = spacing) {
+                FillOrScroll(Modifier.weight(1f), enough = 340.dp) { roomy ->
+                    controls()
+                    if (roomy) Spacer(Modifier.weight(1f))
+                    macros(if (roomy) 64.dp else ButtonDefaults.MinHeight)
+                }
+                input()
+            }
+        }
+    } else if (landscape) {
+        // A small window: it doesn't all fit, so the whole screen scrolls.
+        Column(whole.verticalScroll(rememberScrollState()), verticalArrangement = spacing) {
+            TopBar(controller, state, openSettings, exit)
+            controls()
+            contactPart(false)
+            macros(ButtonDefaults.MinHeight)
+            input()
         }
     } else {
-        // The macros, text box and Stop stay in reach, even with the keyboard up. The rest scrolls
-        // when it doesn't fit.
-        Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = spacing) {
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val roomy = maxHeight >= 500.dp
-                val scroll = rememberScrollState()
-                Column(
-                    if (roomy) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(scroll),
-                    verticalArrangement = spacing,
-                ) { upper(roomy) }
+        // The macros, text box and Stop stay in reach, even with the keyboard up.
+        Column(whole, verticalArrangement = spacing) {
+            FillOrScroll(Modifier.weight(1f), enough = 500.dp) { fill ->
+                TopBar(controller, state, openSettings, exit)
+                controls()
+                contactPart(fill)
             }
-            lower()
+            macros(ButtonDefaults.MinHeight)
+            input()
         }
+    }
+}
+
+/** A column that scrolls unless its height is [enough]. [content] is told whether it is. */
+@Composable
+private fun FillOrScroll(modifier: Modifier, enough: Dp, content: @Composable ColumnScope.(Boolean) -> Unit) {
+    BoxWithConstraints(modifier) {
+        val fill = maxHeight >= enough
+        val scroll = rememberScrollState()
+        Column(
+            if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { content(fill) }
     }
 }
 
@@ -380,12 +414,12 @@ private fun Light(name: String, color: Color, lit: Boolean, enabled: Boolean) {
 
 /** Two rows of five. Filled buttons transmit at once; outlined ones only fill the text box. */
 @Composable
-private fun MacroButtons(settings: AppSettings, values: MacroValues, connected: Boolean, onTap: (Int, Macro) -> Unit) {
+private fun MacroButtons(settings: AppSettings, values: MacroValues, connected: Boolean, height: Dp, onTap: (Int, Macro) -> Unit) {
     settings.macros.withIndex().chunked(5).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             row.forEach { (index, macro) ->
                 val ready = !macro.isEmpty && macro.missing(values) == null
-                val modifier = Modifier.weight(1f)
+                val modifier = Modifier.weight(1f).height(height)
                 val padding = PaddingValues(2.dp)
                 val label = @Composable {
                     Text(if (macro.isEmpty) "" else macro.label, maxLines = 1, fontSize = 13.sp, softWrap = false)

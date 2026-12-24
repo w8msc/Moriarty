@@ -89,8 +89,6 @@ private:
     QPushButton *logButton;
     /// The QSO number last sent to this station, if any.
     std::optional<int> numberSent;
-    /// Logging has already moved on to the next number, so <NEXT> mustn't as well.
-    bool countedByLog = false;
     QList<QPushButton *> macroButtons;
     QLineEdit *input;
     SendButton *sendButton;

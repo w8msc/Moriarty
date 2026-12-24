@@ -19,9 +19,6 @@ class Contact(private val settings: AppSettings) {
     /** The QSO number last sent to this station, if any. */
     private var numberSent: Int? = null
 
-    /** Logging has already moved on to the next number, so <NEXT> mustn't as well. */
-    private var countedByLog = false
-
     val isBlank get() = station.isEmpty() && name.isEmpty() && exchange.isEmpty() &&
         rstSent == USUAL_RST && rstReceived == USUAL_RST
 
@@ -37,14 +34,7 @@ class Contact(private val settings: AppSettings) {
 
     /** Call after a macro has been sent, or has filled the text box. */
     fun used(macro: Macro) {
-        val hasNumber = Macro.NUMBER in macro.message
-        if (hasNumber) numberSent = settings.qsoNumber
-        if (!macro.sends) return
-        if (hasNumber) countedByLog = false
-        if (macro.countsQso) {
-            if (!countedByLog) settings.updateQsoNumber(settings.qsoNumber + 1)
-            countedByLog = false
-        }
+        if (Macro.NUMBER in macro.message) numberSent = settings.qsoNumber
     }
 
     fun qso(time: Instant) = Qso(
@@ -53,11 +43,7 @@ class Contact(private val settings: AppSettings) {
 
     /** Call once it's safely in the log. */
     fun logged() {
-        // A macro with <NEXT> may have moved on already.
-        if (numberSent == settings.qsoNumber) {
-            settings.updateQsoNumber(settings.qsoNumber + 1)
-            countedByLog = true
-        }
+        if (numberSent == settings.qsoNumber) settings.updateQsoNumber(settings.qsoNumber + 1)
         clear()
     }
 

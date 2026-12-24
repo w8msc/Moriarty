@@ -35,18 +35,21 @@ There are no ready-made downloads yet; each guide covers building the app and in
 
 **Macros**
 
-Ten buttons that you can edit. A macro ending in `<TX>` sends at once, along with anything in the text box.
-Any other macro is only added to the text box.
+Ten buttons that you can edit. The tags are the ones N1MM Logger+ uses, except that `{TX}` works differently. A macro
+ending in `{TX}` sends at once, along with anything in the text box. Any other macro is only added to the text box. (In
+N1MM every key sends, and `{TX}` turns on the transmitter.)
 
-| Tag | Sends |
+| Tag | Does |
 | --- | --- |
-| `<MYCALL>`, `<GRID>` | Your call and grid square, from Settings |
-| `<STA>`, `<NAM>` | The call and name in the **Station** and **Name** boxes |
-| `#` | The next QSO number, such as 001 |
-| `<NEXT>` | Nothing, but moves on to the next number after sending |
+| `*` or `{MYCALL}` | Sends your call, from Settings |
+| `!` or `{CALL}` | Sends the call in the **Station** box |
+| `#` | Sends the next QSO number, such as 001 |
+| `{NAME}` | Sends the name in the **Name** box |
+| `{GRID}` | Sends your grid square, from Settings |
+| `{LOG}` | Logs the contact after sending, like the **Log** button |
 
-For example, `<STA> 5NN #<TX>` sends a contest exchange, and `TU <NEXT><TX>` finishes the contact. A macro is greyed out
-until the boxes it uses are filled in.
+For example, `! 5NN #{TX}` sends a contest exchange, and `TU *{LOG}{TX}` finishes and logs the contact. A macro is
+greyed out until the boxes it uses are filled in. The number goes up by 1 when you log a contact it was sent to.
 
 **Logging**
 

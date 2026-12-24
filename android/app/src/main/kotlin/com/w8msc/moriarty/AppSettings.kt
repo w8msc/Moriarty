@@ -58,7 +58,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         STARTER_MACROS.forEachIndexed { i, starter ->
             add(Macro(
                 prefs.getString("macroLabel$i", starter.label)!!,
-                prefs.getString("macroMessage$i", starter.message)!!,
+                withCurrentTags(prefs.getString("macroMessage$i", starter.message)!!),
             ))
         }
     }

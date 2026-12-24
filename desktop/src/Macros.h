@@ -17,27 +17,29 @@ struct MacroValues {
     QString name = {};
 };
 
-/// A one-touch message. <MYCALL>, <GRID>, <STA> and <NAM> are filled in when it's used. One ending in <TX> is
-/// sent at once, along with whatever is in the text box; the rest are only added to the box.
-/// # is the next QSO number, as in N1MM, and <NEXT> moves on to the one after once it's sent.
+/// A one-touch message, with N1MM's macros: * is my call, ! the other station's, # the QSO number, and {NAME}
+/// and {GRID} the other operator's name and my grid square. {MYCALL} and {CALL} work for * and ! too.
+/// {LOG} logs the contact once the message is on its way.
+/// One ending in {TX} is sent at once, along with whatever is in the text box; the rest are only added to the
+/// box. That's our own: in N1MM every key sends, and {TX} just turns on the transmitter.
 struct Macro {
     QString label;
     QString message;
 
-    static inline const QString tx = QStringLiteral("<TX>");
-    static inline const QString myCall = QStringLiteral("<MYCALL>");
-    static inline const QString grid = QStringLiteral("<GRID>");
-    static inline const QString station = QStringLiteral("<STA>");  // as in flwkey
-    static inline const QString name = QStringLiteral("<NAM>");
+    static inline const QString tx = QStringLiteral("{TX}");
+    static inline const QString myCall = QStringLiteral("*");
+    static inline const QString grid = QStringLiteral("{GRID}");
+    static inline const QString station = QStringLiteral("!");
+    static inline const QString name = QStringLiteral("{NAME}");
     static inline const QString number = QStringLiteral("#");
-    static inline const QString next = QStringLiteral("<NEXT>");
+    static inline const QString log = QStringLiteral("{LOG}");
     static constexpr int maxLabel = 6;
 
     bool isEmpty() const { return message.trimmed().isEmpty(); }
     bool sends() const;
-    /// Whether using it finishes a QSO.
-    bool countsQso() const { return message.contains(next, Qt::CaseInsensitive); }
-    /// The text to send, without <TX> and <NEXT>.
+    /// Whether using it logs the contact.
+    bool logs() const { return message.contains(log, Qt::CaseInsensitive); }
+    /// The text to send, without {TX} and {LOG}.
     QString expand(const MacroValues &values) const;
     /// Why it can't be used, or nothing.
     std::optional<QString> missing(const MacroValues &values) const;
@@ -49,6 +51,9 @@ struct Macro {
 private:
     QString body() const;
 };
+
+/// A saved message with our earlier tags, such as <MYCALL>, changed to N1MM's.
+QString withCurrentTags(QString message);
 
 /// A QSO number as shown and sent: at least three digits, like 001.
 QString qsoNumberText(int number);

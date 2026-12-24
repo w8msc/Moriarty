@@ -249,7 +249,7 @@ QWidget *MainWindow::buildContent() {
     qsoNumber->setRange(1, AppSettings::maxQsoNumber);
     qsoNumber->setAccessibleName(QStringLiteral("Next QSO number"));
     qsoNumber->setToolTip(QStringLiteral("The number a macro sends for #.\n"
-                                         "A macro with <NEXT> adds 1. Type a number to change it."));
+                                         "Logging a contact it was sent to adds 1. Type a number to change it."));
     QObject::connect(qsoNumber, &QSpinBox::valueChanged, &settings, &AppSettings::setQsoNumber);
     controls->addWidget(qsoNumber);
     clearText = new QPushButton(QStringLiteral("Clear Text"));
@@ -280,12 +280,12 @@ QWidget *MainWindow::buildContent() {
     auto *contact = new QHBoxLayout;
     station = new QLineEdit;
     station->setAccessibleName(QStringLiteral("Station"));
-    station->setToolTip(QStringLiteral("The other station's call. Macros send it for <STA>."));
+    station->setToolTip(QStringLiteral("The other station's call. Macros send it for !."));
     station->setMaxLength(20);
     station->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z0-9/]*")), station));
     name = new QLineEdit;
     name->setAccessibleName(QStringLiteral("Name"));
-    name->setToolTip(QStringLiteral("The operator's name. Macros send it for <NAM>."));
+    name->setToolTip(QStringLiteral("The operator's name. Macros send it for {NAME}."));
     name->setMaxLength(30);
     clearContact = new QPushButton(QStringLiteral("Clear"));
     clearContact->setToolTip(QStringLiteral("Empty these boxes for the next station"));
@@ -532,11 +532,7 @@ void MainWindow::logQso() {
         return showProblem(QStringLiteral("Not logged"), *problem);
     statusBar()->showMessage(QStringLiteral("Logged %1 on %2 at %3 UTC")
                                  .arg(qso.station, qso.band, qso.time.toString(QStringLiteral("HH:mm"))), 8000);
-    // A macro with <NEXT> may have moved on already.
-    if (numberSent == settings.qsoNumber()) {
-        settings.setQsoNumber(settings.qsoNumber() + 1);
-        countedByLog = true;
-    }
+    if (numberSent == settings.qsoNumber()) settings.setQsoNumber(settings.qsoNumber() + 1);
     clearQso();
 }
 
@@ -600,14 +596,10 @@ void MainWindow::useMacro(int index) {
         input->setText(text);
         input->setFocus();
     } else if (guard.macro(index, now())) {
-        const bool finishesQso = macro.countsQso();
+        const bool logs = macro.logs();
         if (!submit(text)) return;
-        if (number) {
-            numberSent = number;
-            countedByLog = false;
-        }
-        if (finishesQso && !countedByLog) settings.setQsoNumber(settings.qsoNumber() + 1);
-        if (finishesQso) countedByLog = false;
+        if (number) numberSent = number;
+        if (logs) logQso();
     }
 }
 

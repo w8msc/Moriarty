@@ -5,7 +5,7 @@ import org.junit.Test
 
 class MacroTest {
     @Test fun expandsFieldsAndDropsTx() {
-        val macro = Macro("CQ", "CQ DE <MYCALL> <grid><TX> ")
+        val macro = Macro("CQ", "CQ DE * {grid}{TX} ")
         assertTrue(macro.sends)
         assertEquals("CQ DE W1AW FN31", macro.expand(MacroValues("W1AW", "FN31")))
         assertFalse(Macro("A", "NAME ").sends)
@@ -13,25 +13,35 @@ class MacroTest {
     }
 
     @Test fun blankFieldsBlockOnlyMacrosThatUseThem() {
-        assertEquals("Needs My call", Macro("A", "<mycall>").missing(MacroValues("", "FN31")))
-        assertEquals("Needs grid square", Macro("A", "<GRID>").missing(MacroValues("W1AW", "")))
+        assertEquals("Needs My call", Macro("A", "{mycall}").missing(MacroValues("", "FN31")))
+        assertEquals("Needs grid square", Macro("A", "{GRID}").missing(MacroValues("W1AW", "")))
+        assertEquals("Needs Station", Macro("A", "TU{LOG}{TX}").missing(MacroValues("W1AW")))
         assertNull(Macro("A", "73").missing(MacroValues()))
     }
 
     @Test fun fillsInTheOtherStation() {
-        val macro = Macro("HI", "<sta> DE <MYCALL> TU <NAM> #<NEXT><TX>")
-        assertTrue(macro.countsQso)
+        val macro = Macro("HI", "{call} DE * TU {NAME} #{LOG}{TX}")
+        assertTrue(macro.logs)
         assertEquals("K1ABC DE W1AW TU BOB 007", macro.expand(MacroValues("W1AW", "", 7, "K1ABC", "BOB")))
         assertEquals("Needs Station", macro.missing(MacroValues("W1AW", name = "BOB")))
         assertEquals("Needs Name", macro.missing(MacroValues("W1AW", station = "K1ABC")))
         assertEquals("1234", qsoNumberText(1234))
     }
 
+    @Test fun updatesOldTags() =
+        assertEquals(
+            "! ! TU {NAME} {NAME} {GRID} DE * #{LOG}{TX}",
+            withCurrentTags("<sta> <station> TU <NAM> <Name> <GRID> DE <mycall> #<NEXT><TX>"),
+        )
+
+    @Test fun leavesTagsInTheNameAlone() =
+        assertEquals("K1ABC #*!", Macro("A", "! {NAME}").expand(MacroValues("W1AW", "", 1, "K1ABC", "#*!")))
+
     @Test fun rejectsBadTags() {
-        for (bad in listOf("<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "TU<NEXT>")) {
+        for (bad in listOf("{TX} CQ", "{TX}{TX}", "{TXX}", "A < B", "TU{LOG}", "<MYCALL>", "{EXCH}")) {
             assertNotNull(bad, Macro("A", bad).problem())
         }
-        for (good in listOf("", "<TX>", "cq <mycall><tx>", "CQ <GRID> ", "<sta> 5NN #<TX>", "TU <NAM><NEXT><TX>")) {
+        for (good in listOf("", "{TX}", "cq {mycall}{tx}", "CQ {GRID} ", "{call} 5NN #{TX}", "TU {NAME}{LOG}{TX}")) {
             assertNull(good, Macro("A", good).problem())
         }
     }

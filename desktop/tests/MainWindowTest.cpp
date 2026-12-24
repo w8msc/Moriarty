@@ -231,7 +231,7 @@ private slots:
         QPushButton *clear = button("Clear");
         QVERIFY(!clear->isEnabled());
 
-        settings->updateMacro(0, {"HI", "<STA> GM <NAM>"});
+        settings->updateMacro(0, {"HI", "! GM {NAME}"});
         QVERIFY(!macroButton(0)->isEnabled());
         QTest::keyClicks(box("Station"), "k1abc /p!");  // no spaces or punctuation
         QCOMPARE(box("Station")->text(), QString("K1ABC/P"));
@@ -277,8 +277,8 @@ private slots:
 
         settings->setBand("20m");
         QCOMPARE(window->findChild<QComboBox *>()->currentText(), QString("20m"));
-        settings->updateMacro(0, {"EXCH", "5NN #<TX>"});
-        settings->updateMacro(1, {"TU", "TU<NEXT><TX>"});
+        settings->updateMacro(0, {"EXCH", "5NN #{TX}"});
+        settings->updateMacro(1, {"TU", "TU{LOG}{TX}"});
         auto port = std::make_shared<FakePort>();
         keyer->connectTo(port);
         keyer->onData(port.get(), QByteArray(1, 23));
@@ -300,17 +300,15 @@ private slots:
         use(0);
         QVERIFY(logged("K2DEF").contains("<STX:1>1 <SRX:2>45 "));
         QCOMPARE(settings->qsoNumber(), 2);
-        use(1);  // TU after logging: the same QSO isn't counted twice
-        QCOMPARE(settings->qsoNumber(), 2);
+        QVERIFY(!macroButton(1)->isEnabled());  // nobody to log
 
         use(0);
-        use(1);  // TU before logging
+        box("Station")->setText("K3GHI");
+        use(1);  // {LOG} does what the Log button does
+        QVERIFY(log().split('\n').at(log().count('\n') - 1).contains("<CALL:5>K3GHI"));
+        QVERIFY(log().contains("<STX:1>2 "));
         QCOMPARE(settings->qsoNumber(), 3);
-        QVERIFY(logged("K3GHI").contains("<STX:1>2 "));
-        QCOMPARE(settings->qsoNumber(), 3);
-        use(0);
-        use(1);
-        QCOMPARE(settings->qsoNumber(), 4);
+        QVERIFY(box("Station")->text().isEmpty());
         QCOMPARE(log().count("<EOR>"), 3);
     }
 
@@ -329,8 +327,8 @@ private slots:
             if (box->accessibleName() == "Next QSO number") number = box;
         QVERIFY(number);
         QCOMPARE(number->text(), QString("001"));
-        settings->updateMacro(0, {"EXCH", "5NN #<TX>"});
-        settings->updateMacro(1, {"TU", "TU<NEXT><TX>"});
+        settings->updateMacro(0, {"EXCH", "5NN #{TX}"});
+        settings->updateMacro(1, {"TU", "TU{LOG}{TX}"});
 
         auto port = std::make_shared<FakePort>();
         keyer->connectTo(port);
@@ -345,6 +343,8 @@ private slots:
             return QString::fromLatin1(port->received);
         };
         QCOMPARE(sentBy(0), QString("5NN 001 "));
+        settings->setBand("20m");
+        box("Station")->setText("K1ABC");
         QCOMPARE(number->text(), QString("001"));  // still the same QSO, so it can be repeated
         QCOMPARE(sentBy(1), QString("TU "));
         QCOMPARE(number->text(), QString("002"));

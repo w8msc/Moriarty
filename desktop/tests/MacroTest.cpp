@@ -9,7 +9,7 @@ class MacroTest : public QObject {
 
 private slots:
     void expandsFieldsAndDropsTx() {
-        const Macro macro{"CQ", "CQ DE <MYCALL> <grid><TX> "};
+        const Macro macro{"CQ", "CQ DE * {grid}{TX} "};
         QVERIFY(macro.sends());
         QCOMPARE(macro.expand({"W1AW", "FN31"}), QString("CQ DE W1AW FN31"));
         QVERIFY(!Macro({"A", "NAME "}).sends());
@@ -17,7 +17,7 @@ private slots:
     }
 
     void fillsInTheOtherStation() {
-        const Macro macro{"HI", "<sta> DE <MYCALL> TU <NAM><TX>"};
+        const Macro macro{"HI", "{call} DE * TU {NAME}{TX}"};
         QVERIFY(!macro.problem());
         QCOMPARE(macro.expand({"W1AW", "", 1, "K1ABC", "Bob"}), QString("K1ABC DE W1AW TU Bob"));
         QCOMPARE(macro.missing({"W1AW", "", 1, "", "Bob"}), QString("Needs Station"));
@@ -25,26 +25,36 @@ private slots:
         QVERIFY(!macro.missing({"W1AW", "", 1, "K1ABC", "Bob"}));
     }
 
+    void leavesTagsInTheNameAlone() {
+        QCOMPARE(Macro({"A", "! {NAME}"}).expand({"W1AW", "", 1, "K1ABC", "#*!"}), QString("K1ABC #*!"));
+    }
+
+    void updatesOldTags() {
+        QCOMPARE(withCurrentTags("<sta> <station> TU <NAM> <Name> <GRID> DE <mycall> #<NEXT><TX>"),
+                 QString("! ! TU {NAME} {NAME} {GRID} DE * #{LOG}{TX}"));
+    }
+
     void numbersQsos() {
-        const Macro exchange{"EXCH", "5NN # #<TX>"};
+        const Macro exchange{"EXCH", "5NN # #{TX}"};
         QCOMPARE(exchange.expand({"", "", 7}), QString("5NN 007 007"));
         QCOMPARE(exchange.expand({"", "", 1234}), QString("5NN 1234 1234"));
-        QVERIFY(!exchange.countsQso());
-        const Macro thanks{"TU", "TU <next>DE <MYCALL><TX>"};
-        QVERIFY(thanks.countsQso());
+        QVERIFY(!exchange.logs());
+        const Macro thanks{"TU", "TU {log}DE *{TX}"};
+        QVERIFY(thanks.logs());
         QCOMPARE(thanks.expand({"W1AW", "", 7}), QString("TU DE W1AW"));
     }
 
     void blankFieldsBlockOnlyMacrosThatUseThem() {
-        QCOMPARE(Macro({"A", "<mycall>"}).missing({"", "FN31"}), QString("Needs My call"));
-        QCOMPARE(Macro({"A", "<GRID>"}).missing({"W1AW", ""}), QString("Needs grid square"));
+        QCOMPARE(Macro({"A", "{mycall}"}).missing({"", "FN31"}), QString("Needs My call"));
+        QCOMPARE(Macro({"A", "{GRID}"}).missing({"W1AW", ""}), QString("Needs grid square"));
+        QCOMPARE(Macro({"A", "TU{LOG}{TX}"}).missing({"W1AW", ""}), QString("Needs Station"));
         QVERIFY(!Macro({"A", "73"}).missing({}));
     }
 
     void rejectsBadTags() {
-        for (const char *bad : {"<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "CQ*", "TU <NEXT>"})
+        for (const char *bad : {"{TX} CQ", "{TX}{TX}", "{TXX}", "A < B", "<MYCALL>", "TU {LOG}", "{EXCH}"})
             QVERIFY2(Macro({"A", bad}).problem(), bad);
-        for (const char *good : {"", "<TX>", "cq <mycall><tx>", "CQ <GRID> ", "5NN #", "TU <next><TX>"})
+        for (const char *good : {"", "{TX}", "cq {mycall}{tx}", "CQ {GRID} ", "5NN #", "CQ*", "TU !{log}{TX}"})
             QVERIFY2(!Macro({"A", good}).problem(), good);
     }
 

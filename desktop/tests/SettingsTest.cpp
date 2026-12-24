@@ -47,6 +47,7 @@ private slots:
         settings->setLogFolder("/tmp/logs");
         settings->setBand("40m");
         settings->updateMacro(9, {"HI", "HI OM"});
+        settings->updateMacro(8, {"OLD", "<STA> <NAM>"});  // the tags' first names
         settings.reset();
 
         auto again = open();
@@ -60,6 +61,7 @@ private slots:
         QCOMPARE(again->knobInterval(), 3);
         QVERIFY(!again->knobEnabled());
         QCOMPARE(again->qsoNumber(), 42);
+        QCOMPARE(again->macros()[8].message, QString("! {NAME}"));
         QCOMPARE(again->logPath(), QString("/tmp/logs/contest.adi"));
         QCOMPARE(again->band(), QString("40m"));
         QCOMPARE(again->macros()[9], Macro({"HI", "HI OM"}));

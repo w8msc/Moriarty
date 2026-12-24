@@ -54,7 +54,8 @@ AppSettings::AppSettings(std::unique_ptr<QSettings> store, QObject *parent)
     const QList<Macro> &starters = starterMacros();
     for (int i = 0; i < starters.size(); ++i) {
         saved.append({this->store->value(QStringLiteral("macroLabel%1").arg(i), starters[i].label).toString(),
-                      this->store->value(QStringLiteral("macroMessage%1").arg(i), starters[i].message).toString()});
+                      withCurrentTags(
+                          this->store->value(QStringLiteral("macroMessage%1").arg(i), starters[i].message).toString())});
     }
 }
 

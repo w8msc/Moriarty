@@ -13,11 +13,14 @@ QString trimmedEnd(const QString &text) {
 }
 
 QString fill(QString text, const MacroValues &values) {
-    return text.remove(Macro::next, Qt::CaseInsensitive)
+    return text.remove(Macro::log, Qt::CaseInsensitive)
+        .replace(QStringLiteral("{MYCALL}"), Macro::myCall, Qt::CaseInsensitive)
+        .replace(QStringLiteral("{CALL}"), Macro::station, Qt::CaseInsensitive)
         .replace(Macro::number, qsoNumberText(values.qsoNumber))
-        .replace(Macro::myCall, values.myCall, Qt::CaseInsensitive)
+        .replace(Macro::myCall, values.myCall)
+        .replace(Macro::station, values.station)
         .replace(Macro::grid, values.grid, Qt::CaseInsensitive)
-        .replace(Macro::station, values.station, Qt::CaseInsensitive)
+        // Last, since a name could have any of the others in it.
         .replace(Macro::name, values.name, Qt::CaseInsensitive);
 }
 
@@ -34,13 +37,14 @@ QString Macro::expand(const MacroValues &values) const {
 }
 
 std::optional<QString> Macro::missing(const MacroValues &values) const {
-    if (message.contains(myCall, Qt::CaseInsensitive) && values.myCall.isEmpty())
+    const auto uses = [this](const QString &tag) { return message.contains(tag, Qt::CaseInsensitive); };
+    if ((uses(myCall) || uses(QStringLiteral("{MYCALL}"))) && values.myCall.isEmpty())
         return QStringLiteral("Needs My call");
-    if (message.contains(grid, Qt::CaseInsensitive) && values.grid.isEmpty())
+    if (uses(grid) && values.grid.isEmpty())
         return QStringLiteral("Needs grid square");
-    if (message.contains(station, Qt::CaseInsensitive) && values.station.isEmpty())
+    if ((uses(station) || uses(QStringLiteral("{CALL}")) || logs()) && values.station.isEmpty())
         return QStringLiteral("Needs Station");
-    if (message.contains(name, Qt::CaseInsensitive) && values.name.isEmpty())
+    if (uses(name) && values.name.isEmpty())
         return QStringLiteral("Needs Name");
     return std::nullopt;
 }
@@ -48,29 +52,41 @@ std::optional<QString> Macro::missing(const MacroValues &values) const {
 std::optional<QString> Macro::problem() const {
     const QString text = body();
     if (text.contains(tx, Qt::CaseInsensitive)) return tx + " can only be used once, at the end.";
-    if (countsQso() && !sends()) return QStringLiteral("%1 needs %2 at the end.").arg(next, tx);
+    if (logs() && !sends()) return QStringLiteral("%1 needs %2 at the end.").arg(log, tx);
     const QString plain = fill(text, {});
-    if (plain.contains('<') || plain.contains('>'))
-        return QStringLiteral("Use only %1, %2, %3, %4, %5 and %6 in < >.").arg(myCall, grid, station, name, next, tx);
+    for (const QChar bracket : QStringLiteral("<>{}"))
+        if (plain.contains(bracket))
+            return QStringLiteral("Use only %1, %2, %3, %4, %5, %6 and %7 as tags.")
+                .arg(myCall, station, number, name, grid, log, tx);
     const QString dropped = WinKeyer::encode(plain).dropped;
     if (!dropped.isEmpty()) return "No Morse equivalent: " + dropped;
     return std::nullopt;
+}
+
+QString withCurrentTags(QString message) {
+    const std::pair<const char *, QString> changes[] = {
+        {"<MYCALL>", Macro::myCall}, {"<GRID>", Macro::grid}, {"<STATION>", Macro::station},
+        {"<STA>", Macro::station},   {"<NAME>", Macro::name}, {"<NAM>", Macro::name},
+        {"<NEXT>", Macro::log},      {"<TX>", Macro::tx},
+    };
+    for (const auto &[old, tag] : changes) message.replace(QLatin1String(old), tag, Qt::CaseInsensitive);
+    return message;
 }
 
 QString qsoNumberText(int number) { return QStringLiteral("%1").arg(number, 3, 10, QLatin1Char('0')); }
 
 const QList<Macro> &starterMacros() {
     static const QList<Macro> starters = {
-        {"CQ", "CQ CQ CQ DE <MYCALL> <MYCALL> K<TX>"},
-        {"CALL", "<MYCALL><TX>"},
-        {"DE", "DE <MYCALL> K<TX>"},
+        {"CQ", "CQ CQ CQ DE * * K{TX}"},
+        {"CALL", "*{TX}"},
+        {"DE", "DE * K{TX}"},
         {"RST", "UR RST 599 599 "},
         {"NAME", "NAME "},
         {"QTH", "QTH "},
-        {"GRID", "GRID <GRID> "},
-        {"AGN", "AGN?<TX>"},
-        {"TU 73", "TU 73 DE <MYCALL><TX>"},
-        {"QRZ", "QRZ? DE <MYCALL> K<TX>"},
+        {"GRID", "GRID {GRID} "},
+        {"AGN", "AGN?{TX}"},
+        {"TU 73", "TU 73 DE *{TX}"},
+        {"QRZ", "QRZ? DE * K{TX}"},
     };
     return starters;
 }

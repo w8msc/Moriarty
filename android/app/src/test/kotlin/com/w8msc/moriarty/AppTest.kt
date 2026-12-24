@@ -112,7 +112,7 @@ class AppTest {
     }
 
     @Test fun macrosUseTheStationAndName() {
-        rule.runOnUiThread { controller.settings.updateMacro(0, Macro("HI", "<STA> GM <NAM>")) }
+        rule.runOnUiThread { controller.settings.updateMacro(0, Macro("HI", "! GM {NAME}")) }
         rule.onNodeWithText("HI").assertIsNotEnabled()
         rule.onNodeWithText("Station").performTextInput("k1abc /p!")
         rule.onNodeWithText("K1ABC/P").assertExists()
@@ -137,8 +137,8 @@ class AppTest {
         rule.onNodeWithText("Band").performClick()
         rule.onNodeWithText("20m").performClick()
         rule.runOnUiThread {
-            controller.settings.updateMacro(0, Macro("EXCH", "5NN #<TX>"))
-            controller.settings.updateMacro(1, Macro("TU", "TU<NEXT><TX>"))
+            controller.settings.updateMacro(0, Macro("EXCH", "5NN #{TX}"))
+            controller.settings.updateMacro(1, Macro("TU", "TU{LOG}{TX}"))
         }
         connect()
 
@@ -151,13 +151,13 @@ class AppTest {
         val second = logged(log, "K2DEF")
         assertTrue(second, "<STX:1>1 <SRX:2>45 " in second)
         assertEquals(2, controller.settings.qsoNumber)
-        tapMacro("TU")  // after logging: the same QSO isn't counted twice
-        assertEquals(2, controller.settings.qsoNumber)
+        rule.onNodeWithText("TU").assertIsNotEnabled()  // nobody to log
 
         tapMacro("EXCH")
-        tapMacro("TU")  // before logging
-        assertEquals(3, controller.settings.qsoNumber)
-        assertTrue("<STX:1>2 " in logged(log, "K3GHI"))
+        rule.onNodeWithText("Station").performTextInput("K3GHI")
+        tapMacro("TU")  // {LOG} does what the Log button does
+        rule.waitUntil(5000) { log.records.size == 3 && controller.contact.station.isEmpty() }
+        assertTrue(log.records.last(), "<CALL:5>K3GHI" in log.records.last() && "<STX:1>2 " in log.records.last())
         assertEquals(3, controller.settings.qsoNumber)
         rule.onNodeWithText("Next QSO 003").assertExists()
     }
@@ -191,8 +191,13 @@ class AppTest {
         rule.onNodeWithText("Not saved", substring = true).assertExists()
         rule.onNodeWithText("File name (ADIF)").performTextReplacement("contest")
         rule.onNodeWithText("Contacts are saved in Documents, in contest.adi").assertExists()
-        rule.runOnUiThread { controller.settings.updateBand("40m"); controller.settings.updateQsoNumber(7) }
+        rule.runOnUiThread {
+            controller.settings.updateBand("40m")
+            controller.settings.updateQsoNumber(7)
+            controller.settings.updateMacro(8, Macro("OLD", "<STA> <NAM>"))  // the tags' first names
+        }
         val again = AppSettings(rule.activity.getSharedPreferences("settings", 0))
+        assertEquals("! {NAME}", again.macros[8].message)
         assertEquals(listOf("contest.adi", "40m", 7), listOf(again.logName, again.band, again.qsoNumber))
     }
 
@@ -232,7 +237,8 @@ class AppTest {
         menu("Settings")
         rule.onNodeWithText("QRZ").performScrollTo().performClick()
         rule.onNodeWithText("Label").performTextReplacement("HI")
-        rule.onNodeWithText("Message").performTextReplacement("HI<TXX>")
+        rule.onNodeWithText("Station and Name boxes", substring = true).assertExists()
+        rule.onNodeWithText("Message").performTextReplacement("HI{TXX}")
         rule.onNodeWithText("Save").assertIsNotEnabled()
         rule.onNodeWithText("Message").performTextReplacement("HI OM")
         rule.onNodeWithText("Save").performClick()
@@ -287,6 +293,32 @@ class AppTest {
 
     private fun waitFor(description: String) =
         rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun stopIsInReach() {
+        connect()
+        box().assertIsDisplayed().performTextInput("TEST")
+        rule.onNodeWithText("Send").assertIsDisplayed().performClick()
+        rule.waitUntil(5000) { controller.state.value.isSending }
+        rule.onNodeWithText("Stop").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w1101dp-h688dp-land-186dpi")
+    fun everythingFitsOnATabletOnItsSide() {
+        stopIsInReach()
+        for (text in listOf("Disconnect", "Radio", "Use knob", "Station", "Log", "CQ", "QRZ", "Clear Text"))
+            rule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    /** With the keyboard up. At 186 dpi, as on the tablet, performScrollTo never finishes. */
+    @Test @Config(qualifiers = "w1101dp-h330dp-land-mdpi")
+    fun stopStaysInReachOnATabletOnItsSide() {
+        stopIsInReach()
+        rule.onNodeWithText("Log").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("QRZ").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w891dp-h380dp-land-420dpi")
+    fun stopStaysInReachOnAPhoneOnItsSide() = stopIsInReach()
 
     @Test fun lightsFollowTheKeyer() {
         rule.onNodeWithContentDescription("Sending off").assertExists()

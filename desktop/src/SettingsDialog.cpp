@@ -332,14 +332,20 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
     form->addRow(QStringLiteral("Message"), message);
     auto *tags = new QHBoxLayout;
     tags->addWidget(new QLabel(QStringLiteral("Insert:")));
-    for (const QString &tag : {Macro::myCall, Macro::grid, Macro::station, Macro::name, Macro::number, Macro::next, Macro::tx}) {
-        auto *button = new QPushButton(tag);
+    const std::tuple<QString, QString, QString> choices[] = {
+        {Macro::myCall, QStringLiteral("My call"), QStringLiteral("Your call, from Settings")},
+        {Macro::station, QStringLiteral("Station"), QStringLiteral("The call in the Station box")},
+        {Macro::number, QStringLiteral("QSO number"), QStringLiteral("The next QSO number, like 001")},
+        {Macro::name, QString(), QStringLiteral("The name in the Name box")},
+        {Macro::grid, QString(), QStringLiteral("Your grid square, from Settings")},
+        {Macro::log, QString(), QStringLiteral("Logs the contact after sending, like the Log button")},
+        {Macro::tx, QString(), QStringLiteral("Sends at once, instead of filling the text box")},
+    };
+    for (const auto &[tag, title, tip] : choices) {
+        auto *button = new QPushButton(title.isEmpty() ? tag : tag + QStringLiteral("  ") + title);
         button->setAutoDefault(false);
-        if (tag == Macro::station) button->setToolTip(QStringLiteral("The call in the Station box"));
-        if (tag == Macro::name) button->setToolTip(QStringLiteral("The name in the Name box"));
-        if (tag == Macro::number) button->setToolTip(QStringLiteral("The next QSO number, like 001"));
-        if (tag == Macro::next) button->setToolTip(QStringLiteral("Adds 1 to the QSO number after sending"));
-        QObject::connect(button, &QPushButton::clicked, this, [this, tag] { insert(tag); });
+        button->setToolTip(tip);
+        QObject::connect(button, &QPushButton::clicked, this, [this, tag = tag] { insert(tag); });
         tags->addWidget(button);
     }
     tags->addStretch();
@@ -365,7 +371,7 @@ MacroEditor::MacroEditor(AppSettings &settings, int index, QWidget *parent)
 }
 
 void MacroEditor::insert(const QString &tag) {
-    // <TX> only works at the end, so that's where it goes.
+    // {TX} only works at the end, so that's where it goes.
     if (tag == Macro::tx) message->moveCursor(QTextCursor::End);
     message->insertPlainText(tag);
     message->setFocus();
@@ -387,7 +393,7 @@ void MacroEditor::check() {
     } else {
         text = (macro.sends() ? QStringLiteral("Sends now: ") : QStringLiteral("Fills the box: ")) +
                macro.expand(previewValues(settings)).toUpper();
-        if (macro.countsQso()) text += QStringLiteral("\nThen adds 1 to the QSO number.");
+        if (macro.logs()) text += QStringLiteral("\nThen logs the contact.");
     }
     preview->setText(text);
 }

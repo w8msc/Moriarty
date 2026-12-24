@@ -14,16 +14,20 @@ data class MacroValues(
 )
 
 /**
- * A one-touch message. <MYCALL>, <GRID>, <STA> and <NAM> are filled in when it's tapped, and # is the
- * QSO number. One ending in <TX> is sent at once, along with whatever is in the text box; the rest
- * are only added to the box. <NEXT> moves on to the next QSO number after sending.
+ * A one-touch message, with N1MM's macros: * is my call, ! the other station's, # the QSO number, and {NAME}
+ * and {GRID} the other operator's name and my grid square. {MYCALL} and {CALL} work for * and ! too.
+ * {LOG} logs the contact once the message is on its way.
+ *
+ * One ending in {TX} is sent at once, along with whatever is in the text box; the rest are only added to
+ * the box. That's our own: in N1MM every key sends, and {TX} just turns on the transmitter.
  */
 data class Macro(val label: String, val message: String) {
     val isEmpty get() = message.isBlank()
     val sends get() = message.trimEnd().endsWith(TX, ignoreCase = true)
-    val countsQso get() = message.contains(NEXT, ignoreCase = true)
+    /** Whether using it logs the contact. */
+    val logs get() = message.contains(LOG, ignoreCase = true)
 
-    /** The message without the <TX> at the end. */
+    /** The message without the {TX} at the end. */
     private val body get() = if (sends) message.trimEnd().dropLast(TX.length) else message
 
     /** The text to send. */
@@ -31,9 +35,9 @@ data class Macro(val label: String, val message: String) {
 
     /** Why it can't be used, or null. */
     fun missing(values: MacroValues): String? = when {
-        uses(MYCALL) && values.myCall.isEmpty() -> "Needs My call"
+        (uses(MYCALL) || uses("{MYCALL}")) && values.myCall.isEmpty() -> "Needs My call"
         uses(GRID) && values.grid.isEmpty() -> "Needs grid square"
-        uses(STATION) && values.station.isEmpty() -> "Needs Station"
+        (uses(STATION) || uses("{CALL}") || logs) && values.station.isEmpty() -> "Needs Station"
         uses(NAME) && values.name.isEmpty() -> "Needs Name"
         else -> null
     }
@@ -43,47 +47,56 @@ data class Macro(val label: String, val message: String) {
     /** What is wrong with the message, or null. */
     fun problem(): String? {
         if (body.contains(TX, ignoreCase = true)) return "$TX can only be used once, at the end."
-        if (countsQso && !sends) return "$NEXT needs $TX at the end."
+        if (logs && !sends) return "$LOG needs $TX at the end."
         val plain = fill(body, MacroValues())
-        if ('<' in plain || '>' in plain)
-            return "Use only $MYCALL, $GRID, $STATION, $NAME, $NEXT and $TX in < >."
+        if (plain.any { it in "<>{}" })
+            return "Use only $MYCALL, $STATION, $NUMBER, $NAME, $GRID, $LOG and $TX as tags."
         val dropped = WinKeyer.encode(plain).second
         return if (dropped.isEmpty()) null else "No Morse equivalent: ${dropped.joinToString("")}"
     }
 
     companion object {
-        const val TX = "<TX>"
-        const val MYCALL = "<MYCALL>"
-        const val GRID = "<GRID>"
-        const val STATION = "<STA>"
-        const val NAME = "<NAM>"
+        const val TX = "{TX}"
+        const val MYCALL = "*"
+        const val GRID = "{GRID}"
+        const val STATION = "!"
+        const val NAME = "{NAME}"
         const val NUMBER = "#"
-        const val NEXT = "<NEXT>"
+        const val LOG = "{LOG}"
         const val MAX_LABEL = 6
 
-        private fun fill(text: String, values: MacroValues) = text.replace(NEXT, "", ignoreCase = true)
+        private fun fill(text: String, values: MacroValues) = text.replace(LOG, "", ignoreCase = true)
+            .replace("{MYCALL}", MYCALL, ignoreCase = true)
+            .replace("{CALL}", STATION, ignoreCase = true)
             .replace(NUMBER, qsoNumberText(values.qsoNumber))
-            .replace(MYCALL, values.myCall, ignoreCase = true)
+            .replace(MYCALL, values.myCall)
+            .replace(STATION, values.station)
             .replace(GRID, values.grid, ignoreCase = true)
-            .replace(STATION, values.station, ignoreCase = true)
+            // Last, since a name could have any of the others in it.
             .replace(NAME, values.name, ignoreCase = true)
     }
 }
+
+/** A saved message with our earlier tags, such as <MYCALL>, changed to N1MM's. */
+fun withCurrentTags(message: String) = listOf(
+    "<MYCALL>" to Macro.MYCALL, "<GRID>" to Macro.GRID, "<STATION>" to Macro.STATION, "<STA>" to Macro.STATION,
+    "<NAME>" to Macro.NAME, "<NAM>" to Macro.NAME, "<NEXT>" to Macro.LOG, "<TX>" to Macro.TX,
+).fold(message) { text, (old, tag) -> text.replace(old, tag, ignoreCase = true) }
 
 /** At least three digits, as in 001. */
 fun qsoNumberText(number: Int) = number.toString().padStart(3, '0')
 
 val STARTER_MACROS = listOf(
-    Macro("CQ", "CQ CQ CQ DE <MYCALL> <MYCALL> K<TX>"),
-    Macro("CALL", "<MYCALL><TX>"),
-    Macro("DE", "DE <MYCALL> K<TX>"),
+    Macro("CQ", "CQ CQ CQ DE * * K{TX}"),
+    Macro("CALL", "*{TX}"),
+    Macro("DE", "DE * K{TX}"),
     Macro("RST", "UR RST 599 599 "),
     Macro("NAME", "NAME "),
     Macro("QTH", "QTH "),
-    Macro("GRID", "GRID <GRID> "),
-    Macro("AGN", "AGN?<TX>"),
-    Macro("TU 73", "TU 73 DE <MYCALL><TX>"),
-    Macro("QRZ", "QRZ? DE <MYCALL> K<TX>"),
+    Macro("GRID", "GRID {GRID} "),
+    Macro("AGN", "AGN?{TX}"),
+    Macro("TU 73", "TU 73 DE *{TX}"),
+    Macro("QRZ", "QRZ? DE * K{TX}"),
 )
 
 fun isValidCall(text: String) = Regex("[A-Z0-9]+(/[A-Z0-9]+)*").matches(text)
