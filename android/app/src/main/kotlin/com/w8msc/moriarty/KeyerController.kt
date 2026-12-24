@@ -8,9 +8,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialProber
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +30,11 @@ class MoriartyApp : Application() {
 class KeyerController(private val context: Context) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
     val settings = AppSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+    val contact = Contact(settings)
+    internal var logFile: LogFile = DeviceLogFile(context)
     private val thread = Executors.newSingleThreadScheduledExecutor()
+    private val logThread = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     private val mutableState = MutableStateFlow(KeyerState())
     private val mutableDevices = MutableStateFlow<List<UsbDevice>>(emptyList())
     private val keyer = WinKeyer(
@@ -69,6 +79,47 @@ class KeyerController(private val context: Context) {
     /** Runs [action] on the keyer's thread. */
     fun post(action: (WinKeyer) -> Unit) {
         thread.execute { action(keyer) }
+    }
+
+    /** True while a contact is being saved. */
+    var isLogging by mutableStateOf(false)
+        private set
+    /** The last contact logged, for the screen. */
+    var logNote by mutableStateOf<String?>(null)
+        private set
+    /** Why the contact wasn't logged, until dismissed. */
+    var logProblem by mutableStateOf<String?>(null)
+
+    /** Saves the contact and clears its boxes, or keeps them and sets [logProblem]. */
+    fun log() {
+        if (isLogging || contact.station.isEmpty()) return
+        if (settings.band.isEmpty()) {
+            logProblem = "Choose the band first."
+            return
+        }
+        val qso = contact.qso(Instant.now())
+        val folder = settings.logFolder
+        val name = settings.logName
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        isLogging = true
+        // Off the main thread, since the folder chosen could be on a slow drive or online.
+        logThread.execute {
+            val problem = try {
+                logFile.append(folder, name, adifHeader(version), adifRecord(qso))
+                null
+            } catch (e: Exception) {
+                "Couldn't save to $name: ${e.message ?: e.javaClass.simpleName}. " +
+                    "Check the log folder in Settings."
+            }
+            main.post {
+                isLogging = false
+                logProblem = problem
+                if (problem == null) {
+                    logNote = "Logged ${qso.station} on ${qso.band}"
+                    contact.logged()
+                }
+            }
+        }
     }
 
     fun refresh() {

@@ -13,9 +13,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val SMALL = "w320dp-h470dp-mdpi"
+
 /** Runs the real activity in a simulated Android, with a fake port in place of USB. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi")
 class AppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val controller get() = (rule.activity.application as MoriartyApp).controller
@@ -42,7 +44,7 @@ class AppTest {
         rule.onNodeWithText(item).performClick()
     }
 
-    private fun box() = rule.onNode(hasSetTextAction())
+    private fun box() = rule.onNodeWithText("Text to send")
 
     @Test fun controlsFollowTheConnection() {
         rule.onNodeWithText("No keyer found").assertExists()
@@ -85,6 +87,128 @@ class AppTest {
         assertEquals("NAME DE W1AW K ".length, controller.state.value.queuedCount)
     }
 
+    /** Keeps the log in memory. */
+    private class FakeLog : LogFile {
+        val records = CopyOnWriteArrayList<String>()
+        @Volatile var problem: String? = null
+        override fun append(folder: String?, name: String, header: String, record: String) {
+            problem?.let { throw java.io.IOException(it) }
+            records += record
+        }
+    }
+
+    private fun logged(log: FakeLog, call: String): String {
+        val before = log.records.size
+        rule.onNodeWithText("Station").performTextInput(call)
+        rule.onNodeWithText("Log").performClick()
+        rule.waitUntil(5000) { log.records.size > before && controller.contact.station.isEmpty() }
+        return log.records.last()
+    }
+
+    private fun tapMacro(label: String) {
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 1000)
+        rule.onNodeWithText(label).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun macrosUseTheStationAndName() {
+        rule.runOnUiThread { controller.settings.updateMacro(0, Macro("HI", "<STA> GM <NAM>")) }
+        rule.onNodeWithText("HI").assertIsNotEnabled()
+        rule.onNodeWithText("Station").performTextInput("k1abc /p!")
+        rule.onNodeWithText("K1ABC/P").assertExists()
+        rule.onNodeWithText("Name").performTextInput("Bob")
+        rule.onNodeWithText("HI").performClick()
+        rule.onNodeWithText("K1ABC/P GM Bob").assertExists()
+        rule.onNodeWithText("Clear").performClick()
+        rule.onNodeWithText("HI").assertIsNotEnabled()
+        rule.onNodeWithText("K1ABC/P GM Bob").assertExists()  // left alone
+        rule.onNodeWithText("Clear").assertIsNotEnabled()
+    }
+
+    @Test fun logsContacts() {
+        val log = FakeLog()
+        controller.logFile = log
+        rule.onNodeWithText("Log").assertIsNotEnabled()
+        rule.onNodeWithText("Station").performTextInput("K1ABC")
+        rule.onNodeWithText("Log").performClick()
+        rule.onNodeWithText("Choose the band first.").assertExists()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.onNodeWithText("Band").performClick()
+        rule.onNodeWithText("20m").performClick()
+        rule.runOnUiThread {
+            controller.settings.updateMacro(0, Macro("EXCH", "5NN #<TX>"))
+            controller.settings.updateMacro(1, Macro("TU", "TU<NEXT><TX>"))
+        }
+        connect()
+
+        assertFalse("<STX" in logged(log, "K1ABC"))  // no number was sent
+        assertEquals(1, controller.settings.qsoNumber)
+        rule.onNodeWithText("Logged K1ABC on 20m").assertExists()
+
+        tapMacro("EXCH")
+        rule.onNodeWithText("Exch rcvd").performTextInput("045")
+        val second = logged(log, "K2DEF")
+        assertTrue(second, "<STX:1>1 <SRX:2>45 " in second)
+        assertEquals(2, controller.settings.qsoNumber)
+        tapMacro("TU")  // after logging: the same QSO isn't counted twice
+        assertEquals(2, controller.settings.qsoNumber)
+
+        tapMacro("EXCH")
+        tapMacro("TU")  // before logging
+        assertEquals(3, controller.settings.qsoNumber)
+        assertTrue("<STX:1>2 " in logged(log, "K3GHI"))
+        assertEquals(3, controller.settings.qsoNumber)
+        rule.onNodeWithText("Next QSO 003").assertExists()
+    }
+
+    @Test fun keepsTheContactIfItCantBeSaved() {
+        val log = FakeLog().apply { problem = "disk full" }
+        controller.logFile = log
+        rule.runOnUiThread { controller.settings.updateBand("40m") }
+        rule.onNodeWithText("Station").performTextInput("K1ABC")
+        rule.onNodeWithText("Log").performClick()
+        rule.waitUntil(5000) { controller.logProblem != null }
+        rule.onNodeWithText("disk full", substring = true).assertExists()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("K1ABC").assertExists()
+        rule.onNodeWithText("Log").assertIsEnabled()
+    }
+
+    @Test @Config(qualifiers = SMALL)
+    fun qsoNumberCanBeSet() {
+        rule.onNodeWithText("Next QSO 001").performScrollTo().performClick()
+        rule.onNodeWithText("Number").performTextReplacement("0")
+        rule.onNodeWithText("Save").assertIsNotEnabled()
+        rule.onNodeWithText("Number").performTextReplacement("42")
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText("Next QSO 042").assertExists()
+    }
+
+    @Test fun logSettingsAreSaved() {
+        menu("Settings")
+        rule.onNodeWithText("File name (ADIF)").performScrollTo().performTextReplacement("a/b")
+        rule.onNodeWithText("Not saved", substring = true).assertExists()
+        rule.onNodeWithText("File name (ADIF)").performTextReplacement("contest")
+        rule.onNodeWithText("Contacts are saved in Documents, in contest.adi").assertExists()
+        rule.runOnUiThread { controller.settings.updateBand("40m"); controller.settings.updateQsoNumber(7) }
+        val again = AppSettings(rule.activity.getSharedPreferences("settings", 0))
+        assertEquals(listOf("contest.adi", "40m", 7), listOf(again.logName, again.band, again.qsoNumber))
+    }
+
+    /** About what's left of a Pixel 9a's screen above the keyboard. */
+    @Test @Config(qualifiers = "w411dp-h540dp-420dpi")
+    fun stopStaysInReachAboveTheKeyboard() {
+        connect()
+        rule.onNodeWithText("Station").performScrollTo().performTextInput("K1ABC")
+        rule.onNodeWithText("CQ").assertIsDisplayed()
+        box().performTextInput("TEST")
+        rule.onNodeWithText("Send").assertIsDisplayed().performClick()
+        rule.waitUntil(5000) { controller.state.value.isSending }
+        rule.onNodeWithText("Stop").assertIsDisplayed()
+        rule.onNodeWithText("Log").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun settingsOpenWhileSending() {
         connect()
         box().performTextInput("CQ")
@@ -102,7 +226,9 @@ class AppTest {
         rule.onNodeWithText("Stop").assertExists()
     }
 
-    @Test fun macroCanBeEdited() {
+    // On a larger simulated screen, Robolectric measures a dialog with a text box forever.
+    @Test @Config(qualifiers = SMALL)
+    fun macroCanBeEdited() {
         menu("Settings")
         rule.onNodeWithText("QRZ").performScrollTo().performClick()
         rule.onNodeWithText("Label").performTextReplacement("HI")

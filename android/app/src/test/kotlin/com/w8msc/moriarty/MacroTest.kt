@@ -7,22 +7,31 @@ class MacroTest {
     @Test fun expandsFieldsAndDropsTx() {
         val macro = Macro("CQ", "CQ DE <MYCALL> <grid><TX> ")
         assertTrue(macro.sends)
-        assertEquals("CQ DE W1AW FN31", macro.expand("W1AW", "FN31"))
+        assertEquals("CQ DE W1AW FN31", macro.expand(MacroValues("W1AW", "FN31")))
         assertFalse(Macro("A", "NAME ").sends)
-        assertEquals("NAME ", Macro("A", "NAME ").expand("", ""))
+        assertEquals("NAME ", Macro("A", "NAME ").expand(MacroValues()))
     }
 
     @Test fun blankFieldsBlockOnlyMacrosThatUseThem() {
-        assertEquals("Needs My call", Macro("A", "<mycall>").missing("", "FN31"))
-        assertEquals("Needs grid square", Macro("A", "<GRID>").missing("W1AW", ""))
-        assertNull(Macro("A", "73").missing("", ""))
+        assertEquals("Needs My call", Macro("A", "<mycall>").missing(MacroValues("", "FN31")))
+        assertEquals("Needs grid square", Macro("A", "<GRID>").missing(MacroValues("W1AW", "")))
+        assertNull(Macro("A", "73").missing(MacroValues()))
+    }
+
+    @Test fun fillsInTheOtherStation() {
+        val macro = Macro("HI", "<sta> DE <MYCALL> TU <NAM> #<NEXT><TX>")
+        assertTrue(macro.countsQso)
+        assertEquals("K1ABC DE W1AW TU BOB 007", macro.expand(MacroValues("W1AW", "", 7, "K1ABC", "BOB")))
+        assertEquals("Needs Station", macro.missing(MacroValues("W1AW", name = "BOB")))
+        assertEquals("Needs Name", macro.missing(MacroValues("W1AW", station = "K1ABC")))
+        assertEquals("1234", qsoNumberText(1234))
     }
 
     @Test fun rejectsBadTags() {
-        for (bad in listOf("<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "CQ#")) {
+        for (bad in listOf("<TX> CQ", "<TX><TX>", "<TXX>", "A < B", "TU<NEXT>")) {
             assertNotNull(bad, Macro("A", bad).problem())
         }
-        for (good in listOf("", "<TX>", "cq <mycall><tx>", "CQ <GRID> ")) {
+        for (good in listOf("", "<TX>", "cq <mycall><tx>", "CQ <GRID> ", "<sta> 5NN #<TX>", "TU <NAM><NEXT><TX>")) {
             assertNull(good, Macro("A", good).problem())
         }
     }

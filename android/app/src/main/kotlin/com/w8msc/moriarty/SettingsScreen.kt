@@ -1,5 +1,8 @@
 package com.w8msc.moriarty
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +27,16 @@ import androidx.compose.ui.unit.sp
 private val PLAIN_TYPING = KeyboardOptions(
     capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
 )
+
+private val TAGS = listOf(
+    Macro.MYCALL to "my call", Macro.GRID to "my grid square", Macro.STATION to "the call in Station",
+    Macro.NAME to "the name in Name", Macro.NUMBER to "the QSO number",
+    Macro.NEXT to "then count this QSO", Macro.TX to "send at once",
+)
+
+/** What a macro would send, with stand-ins for the station and name on the main screen. */
+private fun previewValues(settings: AppSettings) =
+    MacroValues(settings.myCall, settings.grid, settings.qsoNumber, "[station]", "[name]")
 
 @Composable
 fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> Unit) {
@@ -46,6 +60,9 @@ fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> 
         Heading("Keyer")
         KeyerSettings(controller, idle = !state.isConnected && !state.isConnecting)
 
+        Heading("Log")
+        LogSettings(settings)
+
         Heading("Appearance")
         Choices(Appearance.entries.map { it to it.label }, settings.appearance, enabled = true,
             settings::updateAppearance)
@@ -60,7 +77,7 @@ fun SettingsScreen(controller: KeyerController, state: KeyerState, close: () -> 
                 Text(if (macro.isEmpty) "" else macro.label, Modifier.width(64.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (macro.isEmpty) "(empty)" else macro.message)
-                    macro.missing(settings.myCall, settings.grid)?.let {
+                    macro.missing(previewValues(settings))?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -78,13 +95,15 @@ private fun Heading(text: String) {
 }
 
 @Composable
-private fun CheckedField(label: String, saved: String, problem: String, save: (String) -> Boolean) {
+private fun CheckedField(
+    label: String, saved: String, problem: String, save: (String) -> Boolean, typing: KeyboardOptions = PLAIN_TYPING,
+) {
     var text by rememberSaveable { mutableStateOf(saved) }
     var valid by rememberSaveable { mutableStateOf(true) }
     OutlinedTextField(
         text, { text = it; valid = save(it) }, Modifier.fillMaxWidth(), singleLine = true, isError = !valid,
         label = { Text(label) }, supportingText = if (valid) null else ({ Text(problem) }),
-        keyboardOptions = PLAIN_TYPING,
+        keyboardOptions = typing,
     )
 }
 
@@ -119,6 +138,28 @@ private fun KeyerSettings(controller: KeyerController, idle: Boolean) {
     Text("Stop bits")
     Choices(listOf(false to "1 (Mortty)", true to "2 (K1EL WinKeyer)"), settings.twoStopBits, idle,
         settings::updateStopBits)
+}
+
+@Composable
+private fun LogSettings(settings: AppSettings) {
+    val resolver = LocalContext.current.contentResolver
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder != null) {
+            // Without this, the folder could only be used until the app is closed.
+            resolver.takePersistableUriPermission(
+                folder, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            settings.updateLogFolder(folder.toString())
+        }
+    }
+    CheckedField("File name (ADIF)", settings.logName, "Not saved: enter a file name without / \\ : * ? \" < > |",
+        settings::updateLogName, KeyboardOptions(autoCorrectEnabled = false))
+    Text("Contacts are saved in ${folderLabel(settings.logFolder)}, in ${settings.logName}")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ chooser.launch(null) }) { Text("Choose folder") }
+        if (settings.logFolder != null)
+            TextButton({ settings.updateLogFolder(null) }) { Text("Use ${folderLabel(null)}") }
+    }
 }
 
 /** A group of radio buttons. */
@@ -168,9 +209,12 @@ private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
                     message, { message = it }, label = { Text("Message") }, isError = problem != null,
                     supportingText = problem?.let { { Text(it) } }, keyboardOptions = PLAIN_TYPING,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (tag in listOf(Macro.MYCALL, Macro.GRID, Macro.TX)) {
-                        OutlinedButton({ insert(tag) }, contentPadding = PaddingValues(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((tag, meaning) in TAGS) {
+                        OutlinedButton(
+                            { insert(tag) }, Modifier.semantics { contentDescription = "Insert $tag, $meaning" },
+                            contentPadding = PaddingValues(8.dp),
+                        ) {
                             Text(tag, fontSize = 12.sp)
                         }
                     }
@@ -178,9 +222,9 @@ private fun MacroEditor(settings: AppSettings, index: Int, close: () -> Unit) {
                 Text(
                     when {
                         macro.isEmpty -> "Empty: the button does nothing."
-                        else -> macro.missing(settings.myCall, settings.grid)
+                        else -> macro.missing(previewValues(settings))
                             ?: ((if (macro.sends) "Sends now: " else "Fills the box: ") +
-                                macro.expand(settings.myCall, settings.grid).uppercase())
+                                macro.expand(previewValues(settings)).uppercase())
                     }
                 )
             }

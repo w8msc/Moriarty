@@ -1,34 +1,52 @@
 package com.w8msc.moriarty
 
-// Pure logic, ported to AppSettings.swift; keep the two in step.
+// Pure logic, ported to AppSettings.swift and to the desktop app's Macros.cpp; keep them in step.
+// The QSO number, station and name aren't in the Swift one.
+
+/** What a macro's tags stand for. */
+data class MacroValues(
+    val myCall: String = "",
+    val grid: String = "",
+    val qsoNumber: Int = 1,
+    /** The other station's call and the operator's name. */
+    val station: String = "",
+    val name: String = "",
+)
 
 /**
- * A one-touch message. <MYCALL> and <GRID> are filled in when it's tapped. One ending in <TX> is
- * sent at once, along with whatever is in the text box; the rest are only added to the box.
+ * A one-touch message. <MYCALL>, <GRID>, <STA> and <NAM> are filled in when it's tapped, and # is the
+ * QSO number. One ending in <TX> is sent at once, along with whatever is in the text box; the rest
+ * are only added to the box. <NEXT> moves on to the next QSO number after sending.
  */
 data class Macro(val label: String, val message: String) {
     val isEmpty get() = message.isBlank()
     val sends get() = message.trimEnd().endsWith(TX, ignoreCase = true)
+    val countsQso get() = message.contains(NEXT, ignoreCase = true)
 
-    /** The text to send, without <TX>. */
-    fun expand(call: String, grid: String): String {
-        val body = if (sends) message.trimEnd().dropLast(TX.length) else message
-        return body.replace(MYCALL, call, ignoreCase = true).replace(GRID, grid, ignoreCase = true)
-    }
+    /** The message without the <TX> at the end. */
+    private val body get() = if (sends) message.trimEnd().dropLast(TX.length) else message
+
+    /** The text to send. */
+    fun expand(values: MacroValues) = fill(body, values)
 
     /** Why it can't be used, or null. */
-    fun missing(call: String, grid: String): String? = when {
-        message.contains(MYCALL, ignoreCase = true) && call.isEmpty() -> "Needs My call"
-        message.contains(GRID, ignoreCase = true) && grid.isEmpty() -> "Needs grid square"
+    fun missing(values: MacroValues): String? = when {
+        uses(MYCALL) && values.myCall.isEmpty() -> "Needs My call"
+        uses(GRID) && values.grid.isEmpty() -> "Needs grid square"
+        uses(STATION) && values.station.isEmpty() -> "Needs Station"
+        uses(NAME) && values.name.isEmpty() -> "Needs Name"
         else -> null
     }
 
+    private fun uses(tag: String) = message.contains(tag, ignoreCase = true)
+
     /** What is wrong with the message, or null. */
     fun problem(): String? {
-        val body = if (sends) message.trimEnd().dropLast(TX.length) else message
         if (body.contains(TX, ignoreCase = true)) return "$TX can only be used once, at the end."
-        val plain = body.replace(MYCALL, "", ignoreCase = true).replace(GRID, "", ignoreCase = true)
-        if ('<' in plain || '>' in plain) return "Use only $MYCALL, $GRID and $TX in < >."
+        if (countsQso && !sends) return "$NEXT needs $TX at the end."
+        val plain = fill(body, MacroValues())
+        if ('<' in plain || '>' in plain)
+            return "Use only $MYCALL, $GRID, $STATION, $NAME, $NEXT and $TX in < >."
         val dropped = WinKeyer.encode(plain).second
         return if (dropped.isEmpty()) null else "No Morse equivalent: ${dropped.joinToString("")}"
     }
@@ -37,9 +55,23 @@ data class Macro(val label: String, val message: String) {
         const val TX = "<TX>"
         const val MYCALL = "<MYCALL>"
         const val GRID = "<GRID>"
+        const val STATION = "<STA>"
+        const val NAME = "<NAM>"
+        const val NUMBER = "#"
+        const val NEXT = "<NEXT>"
         const val MAX_LABEL = 6
+
+        private fun fill(text: String, values: MacroValues) = text.replace(NEXT, "", ignoreCase = true)
+            .replace(NUMBER, qsoNumberText(values.qsoNumber))
+            .replace(MYCALL, values.myCall, ignoreCase = true)
+            .replace(GRID, values.grid, ignoreCase = true)
+            .replace(STATION, values.station, ignoreCase = true)
+            .replace(NAME, values.name, ignoreCase = true)
     }
 }
+
+/** At least three digits, as in 001. */
+fun qsoNumberText(number: Int) = number.toString().padStart(3, '0')
 
 val STARTER_MACROS = listOf(
     Macro("CQ", "CQ CQ CQ DE <MYCALL> <MYCALL> K<TX>"),

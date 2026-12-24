@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,14 @@ fun MoriartyScreen(controller: KeyerController, state: KeyerState, exit: () -> U
         } else {
             KeyerScreen(controller, state, draft, guard, { showSettings = true }, exit)
         }
+    }
+    controller.logProblem?.let { message ->
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = { TextButton({ controller.logProblem = null }) { Text("OK") } },
+            title = { Text("Not logged") },
+            text = { Text(message) },
+        )
     }
     state.error?.let { message ->
         AlertDialog(
@@ -82,20 +91,14 @@ private fun KeyerScreen(
         }
     }
 
-    Column(
-        Modifier.safeDrawingPadding()
-            // In landscape it doesn't all fit, so the whole screen scrolls.
-            .then(if (landscape) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // Everything above the macros. [fill] gives the sent text whatever height is left over.
+    val upper: @Composable ColumnScope.(Boolean) -> Unit = { fill ->
         TopBar(controller, state, openSettings, exit)
         Controls(controller, state)
-
         val scroll = rememberScrollState()
         LaunchedEffect(state.sentText, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
         SelectionContainer(
-            (if (landscape) Modifier.height(110.dp) else Modifier.weight(1f))
+            (if (fill) Modifier.weight(1f) else Modifier.height(110.dp))
                 .fillMaxWidth().background(colors.surfaceVariant).verticalScroll(scroll)
         ) {
             Text(
@@ -104,10 +107,16 @@ private fun KeyerScreen(
                 color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 20.sp,
             )
         }
-        TextButton(
-            { controller.post { it.clearSentText() } }, Modifier.align(Alignment.End),
-            enabled = state.sentText.isNotEmpty(),
-        ) { Text("Clear") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QsoNumber(controller.settings)
+            Spacer(Modifier.weight(1f))
+            TextButton({ controller.post { it.clearSentText() } }, enabled = state.sentText.isNotEmpty()) {
+                Text("Clear Text")
+            }
+        }
+        ContactBoxes(controller)
+    }
+    val lower: @Composable ColumnScope.() -> Unit = {
         if (state.droppedText.isNotEmpty()) {
             Text(
                 "Not sent (no Morse equivalent): ${state.droppedText}",
@@ -115,12 +124,16 @@ private fun KeyerScreen(
                 color = colors.error,
             )
         }
-        MacroButtons(controller.settings, state.isConnected) { index, macro ->
-            val text = joinText(
-                draft.text, macro.expand(controller.settings.myCall, controller.settings.grid),
-            )
-            if (!macro.sends) setDraft(text)
-            else if (guard.macro(index, SystemClock.uptimeMillis())) submit(text)
+        val contact = controller.contact
+        MacroButtons(controller.settings, contact.values, state.isConnected) { index, macro ->
+            val text = joinText(draft.text, macro.expand(contact.values))
+            if (!macro.sends) {
+                setDraft(text)
+                contact.used(macro)
+            } else if (guard.macro(index, SystemClock.uptimeMillis()) && state.isConnected && text.isNotBlank()) {
+                submit(text)
+                contact.used(macro)
+            }
         }
         OutlinedTextField(
             draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -139,6 +152,100 @@ private fun KeyerScreen(
                 TapGuard.Action.IGNORE -> {}
             }
         }
+    }
+
+    val spacing = Arrangement.spacedBy(8.dp)
+    if (landscape) {
+        // It doesn't all fit, so the whole screen scrolls.
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = spacing,
+        ) {
+            upper(false)
+            lower()
+        }
+    } else {
+        // The macros, text box and Stop stay in reach, even with the keyboard up. The rest scrolls
+        // when it doesn't fit.
+        Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = spacing) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val roomy = maxHeight >= 500.dp
+                val scroll = rememberScrollState()
+                Column(
+                    if (roomy) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(scroll),
+                    verticalArrangement = spacing,
+                ) { upper(roomy) }
+            }
+            lower()
+        }
+    }
+}
+
+/** The next number to send, for contests. Tap it to change it. */
+@Composable
+private fun QsoNumber(settings: AppSettings) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    TextButton({ editing = true }) { Text("Next QSO ${qsoNumberText(settings.qsoNumber)}") }
+    if (!editing) return
+    var text by rememberSaveable { mutableStateOf(settings.qsoNumber.toString()) }
+    val number = text.toIntOrNull()?.takeIf { it in 1..AppSettings.MAX_QSO }
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text("Next QSO number") },
+        text = {
+            OutlinedTextField(
+                text, { new -> text = new.filter { it in '0'..'9' }.take(5) }, singleLine = true,
+                label = { Text("Number") }, isError = number == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = {
+            TextButton({ settings.updateQsoNumber(number!!); editing = false }, enabled = number != null) { Text("Save") }
+        },
+        dismissButton = { TextButton({ editing = false }) { Text("Cancel") } },
+    )
+}
+
+/** The other station, and the rest of what's logged. */
+@Composable
+private fun ContactBoxes(controller: KeyerController) {
+    val contact = controller.contact
+    val settings = controller.settings
+    val gap = Arrangement.spacedBy(8.dp)
+    val capitals = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Next,
+    )
+    val digits = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
+
+    Row(horizontalArrangement = gap) {
+        OutlinedTextField(contact.station, contact::updateStation, Modifier.weight(1f), singleLine = true,
+            label = { Text("Station") }, keyboardOptions = capitals)
+        OutlinedTextField(contact.name, { contact.name = it.take(30) }, Modifier.weight(1f), singleLine = true,
+            label = { Text("Name") },
+            keyboardOptions = capitals.copy(capitalization = KeyboardCapitalization.Words))
+    }
+    Row(horizontalArrangement = gap) {
+        OutlinedTextField(contact.rstSent, contact::updateRstSent, Modifier.weight(1f), singleLine = true,
+            label = { Text("RST sent", maxLines = 1) }, keyboardOptions = digits)
+        OutlinedTextField(contact.rstReceived, contact::updateRstReceived, Modifier.weight(1f), singleLine = true,
+            label = { Text("RST rcvd", maxLines = 1) }, keyboardOptions = digits)
+        OutlinedTextField(contact.exchange, { contact.exchange = it.take(30) }, Modifier.weight(1.3f),
+            singleLine = true, label = { Text("Exch rcvd", maxLines = 1) }, keyboardOptions = capitals)
+    }
+    Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+        var choosing by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton({ choosing = true }) { Text(settings.band.ifEmpty { "Band" }) }
+            DropdownMenu(choosing, { choosing = false }) {
+                for (band in ADIF_BANDS) DropdownMenuItem({ Text(band) }, { settings.updateBand(band); choosing = false })
+            }
+        }
+        Text(
+            controller.logNote ?: "", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            fontSize = 12.sp, maxLines = 2,
+        )
+        TextButton(contact::clear, enabled = !contact.isBlank && !controller.isLogging) { Text("Clear") }
+        Button(controller::log, enabled = contact.station.isNotEmpty() && !controller.isLogging) { Text("Log") }
     }
 }
 
@@ -227,11 +334,11 @@ private fun Controls(controller: KeyerController, state: KeyerState) {
 
 /** Two rows of five. Filled buttons transmit at once; outlined ones only fill the text box. */
 @Composable
-private fun MacroButtons(settings: AppSettings, connected: Boolean, onTap: (Int, Macro) -> Unit) {
+private fun MacroButtons(settings: AppSettings, values: MacroValues, connected: Boolean, onTap: (Int, Macro) -> Unit) {
     settings.macros.withIndex().chunked(5).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             row.forEach { (index, macro) ->
-                val ready = !macro.isEmpty && macro.missing(settings.myCall, settings.grid) == null
+                val ready = !macro.isEmpty && macro.missing(values) == null
                 val modifier = Modifier.weight(1f)
                 val padding = PaddingValues(2.dp)
                 val label = @Composable {
