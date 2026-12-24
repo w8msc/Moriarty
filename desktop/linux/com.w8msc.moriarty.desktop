@@ -3,5 +3,6 @@ Type=Application
 Name=Moriarty
 Comment=Send Morse code through a WinKeyer-compatible keyer
 Exec=moriarty
+Icon=com.w8msc.moriarty
 Terminal=false
 Categories=HamRadio;Network;

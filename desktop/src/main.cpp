@@ -4,6 +4,7 @@
 #include "WinKeyer.h"
 
 #include <QApplication>
+#include <QIcon>
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
@@ -11,6 +12,10 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationName(QStringLiteral("Moriarty"));
     QApplication::setApplicationVersion(QStringLiteral(MORIARTY_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("com.w8msc.moriarty"));
+
+#ifndef Q_OS_MACOS  // the Mac takes it from the bundle, in sharper sizes
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/moriarty.png")));
+#endif
 
     AppSettings settings;
     QtScheduler scheduler;

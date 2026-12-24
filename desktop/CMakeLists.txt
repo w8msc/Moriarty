@@ -36,8 +36,13 @@ set_target_properties(Moriarty PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME Moriarty
     MACOSX_BUNDLE_GUI_IDENTIFIER com.w8msc.moriarty
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_ICON_FILE Moriarty.icns
 )
+# icons/moriarty.svg is the original; the others are made from it.
+qt_add_resources(Moriarty icons PREFIX / FILES icons/moriarty.png)
 if(APPLE)
+    target_sources(Moriarty PRIVATE icons/Moriarty.icns)
+    set_source_files_properties(icons/Moriarty.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(Moriarty PROPERTIES OUTPUT_NAME Moriarty)
 endif()
 
@@ -45,6 +50,8 @@ include(GNUInstallDirs)
 install(TARGETS Moriarty BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES linux/com.w8msc.moriarty.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES icons/moriarty.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+            RENAME com.w8msc.moriarty.png)
 endif()
 
 enable_testing()

@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- Cartoon of a Mortty keyer in isometric view. Made for Moriarty. -->
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fd6e8"/><stop offset="1" stop-color="#1c7fb8"/></linearGradient>
+<linearGradient id="cap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#cdd3da"/><stop offset="1" stop-color="#98a1ac"/></linearGradient>
+<radialGradient id="gred"><stop offset="0" stop-color="#ff4b3e" stop-opacity="0.75"/><stop offset="1" stop-color="#ff4b3e" stop-opacity="0"/></radialGradient>
+<radialGradient id="gyel"><stop offset="0" stop-color="#ffd02e" stop-opacity="0.75"/><stop offset="1" stop-color="#ffd02e" stop-opacity="0"/></radialGradient>
+<radialGradient id="ggrn"><stop offset="0" stop-color="#42e85c" stop-opacity="0.75"/><stop offset="1" stop-color="#42e85c" stop-opacity="0"/></radialGradient>
+<clipPath id="panel"><polygon points="200.0,640.0 589.7,865.0 589.7,565.0 200.0,340.0"/></clipPath></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+<g transform="translate(512 512) scale(0.88 0.88) translate(-524.8 -527.5)">
+<clipPath id="body"><path d="M200.0,602.0 Q200.0,640.0 232.9,659.0 L556.8,846.0 Q589.7,865.0 622.6,846.0 L816.6,734.0 Q849.5,715.0 849.5,677.0 L849.5,453.0 Q849.5,415.0 816.6,396.0 L492.7,209.0 Q459.8,190.0 426.9,209.0 L232.9,321.0 Q200.0,340.0 200.0,378.0 Z"/></clipPath>
+<path d="M200.0,602.0 Q200.0,640.0 232.9,659.0 L556.8,846.0 Q589.7,865.0 622.6,846.0 L816.6,734.0 Q849.5,715.0 849.5,677.0 L849.5,453.0 Q849.5,415.0 816.6,396.0 L492.7,209.0 Q459.8,190.0 426.9,209.0 L232.9,321.0 Q200.0,340.0 200.0,378.0 Z" fill="#14171c" stroke="#14171c" stroke-width="44" stroke-linejoin="round"/>
+<g clip-path="url(#body)">
+<polygon points="200.0,340.0 589.7,565.0 849.5,415.0 459.8,190.0" fill="#5f6876"/>
+<polygon points="589.7,865.0 849.5,715.0 849.5,415.0 589.7,565.0" fill="#1f232a"/>
+<polygon points="200.0,640.0 589.7,865.0 589.7,565.0 200.0,340.0" fill="#343a44"/>
+<path d="M589.7,565.0 L589.7,865.0" stroke="#2a2f38" stroke-width="26" stroke-linecap="round"/>
+<path d="M589.7,565.0 L589.7,865.0" stroke="#3f4651" stroke-width="12" stroke-linecap="round"/>
+<path d="M589.7,565.0 L849.5,415.0" stroke="#454d59" stroke-width="26" stroke-linecap="round"/>
+<path d="M589.7,565.0 L200.0,340.0" stroke="#59616e" stroke-width="26" stroke-linecap="round"/>
+<path d="M589.7,565.0 L849.5,415.0" stroke="#6f7988" stroke-width="12" stroke-linecap="round"/>
+<path d="M589.7,565.0 L200.0,340.0" stroke="#8d97a6" stroke-width="12" stroke-linecap="round"/>
+<circle cx="589.7" cy="565.0" r="9" fill="#a3adbb"/></g>
+<path d="M357.6,301.0 L448.5,248.5 L471.1,248.5 L553.3,296.0" fill="none" stroke="#8a94a3" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<g clip-path="url(#panel)">
+<circle cx="70" cy="62" r="50.0" fill="url(#gred)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="132" cy="62" r="50.0" fill="url(#gyel)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="194" cy="62" r="50.0" fill="url(#ggrn)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="268" cy="62" r="50.0" fill="url(#ggrn)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="330" cy="62" r="50.0" fill="url(#gyel)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="392" cy="62" r="50.0" fill="url(#gred)" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+</g>
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="70" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="70" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="70" cy="62" r="20" fill="#ff4b3e" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="65.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="132" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="132" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="132" cy="62" r="20" fill="#ffd02e" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="127.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="194" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="194" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="194" cy="62" r="20" fill="#42e85c" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="189.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="268" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="268" cy="62" r="20" fill="#128a2a" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="268" cy="62" r="20" fill="#42e85c" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="263.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="330" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="330" cy="62" r="20" fill="#b98500" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="330" cy="62" r="20" fill="#ffd02e" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="325.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="392" cy="62" r="26" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="392" cy="62" r="20" fill="#b3170f" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="392" cy="62" r="20" fill="#ff4b3e" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="387.0" cy="56.0" r="6.0" fill="#ffffff" transform="matrix(0.8660254 0.5 0 1 185.28 348.50)" fill-opacity=".85"/>
+<circle cx="318" cy="190" r="48" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="318" cy="190" r="40" fill="#7b8593" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="318" cy="190" r="40" fill="#7b8593" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="318" cy="190" r="40" fill="#7b8593" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="318" cy="190" r="40" fill="#7b8593" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="318" cy="190" r="40" fill="#7b8593" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="318" cy="190" r="40" fill="#b9c1cb" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="318" cy="190" r="23.2" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 200.00 340.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 198.27 341.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 184.41 349.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 182.68 350.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 180.95 351.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 179.22 352.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 177.48 353.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 175.75 354.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 174.02 355.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 172.29 356.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 170.56 357.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 168.82 358.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 167.09 359.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 165.36 360.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 163.63 361.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 161.89 362.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 160.16 363.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 158.43 364.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 156.70 365.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 154.97 366.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 153.23 367.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 151.50 368.00)" />
+<circle cx="142" cy="192" r="65" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 149.77 369.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 196.54 342.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 194.80 343.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 193.07 344.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 191.34 345.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 189.61 346.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 187.88 347.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 186.14 348.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 184.41 349.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 182.68 350.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 180.95 351.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 179.22 352.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 177.48 353.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 175.75 354.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 174.02 355.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 172.29 356.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 170.56 357.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 168.82 358.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 167.09 359.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 165.36 360.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 163.63 361.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 161.89 362.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 160.16 363.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 158.43 364.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 156.70 365.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 154.97 366.00)" />
+<circle cx="142" cy="192" r="56" fill="#4b535f" transform="matrix(0.8660254 0.5 0 1 153.23 367.00)" />
+<path d="M363.8,634.6 L330.9,653.6" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M360.9,651.8 L328.0,670.8" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M352.6,663.6 L319.7,682.6" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M307.8,547.9 L274.8,566.9" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M324.3,557.5 L291.4,576.5" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M339.9,573.0 L307.0,592.0" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M352.6,592.7 L319.7,611.7" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<path d="M360.9,614.1 L328.0,633.1" stroke="#14171c" stroke-width="7" stroke-linecap="round"/>
+<circle cx="142" cy="192" r="56" fill="#59626f" transform="matrix(0.8660254 0.5 0 1 151.50 368.00)" />
+<circle cx="142" cy="192" r="43" fill="#14171c" transform="matrix(0.8660254 0.5 0 1 151.50 368.00)" />
+<circle cx="142" cy="192" r="37" fill="url(#cap)" transform="matrix(0.8660254 0.5 0 1 150.64 368.50)" />
+<path d="M142,164 V180.8" stroke="#14171c" stroke-width="13" stroke-linecap="round" transform="matrix(0.8660254 0.5 0 1 150.64 368.50)"/>
+</g>
+</svg>
