@@ -252,6 +252,10 @@ QWidget *MainWindow::buildContent() {
                                          "A macro with <NEXT> adds 1. Type a number to change it."));
     QObject::connect(qsoNumber, &QSpinBox::valueChanged, &settings, &AppSettings::setQsoNumber);
     controls->addWidget(qsoNumber);
+    clearText = new QPushButton(QStringLiteral("Clear Text"));
+    clearText->setToolTip(QStringLiteral("Empty the box of sent text"));
+    clearText->setFocusPolicy(Qt::NoFocus);
+    QObject::connect(clearText, &QPushButton::clicked, &keyer, &WinKeyer::clearSentText);
     layout->addLayout(controls);
     needsConnection << speed << radioLabel;
 
@@ -291,16 +295,21 @@ QWidget *MainWindow::buildContent() {
         station->setText(text.toUpper());
         station->setCursorPosition(cursor);
     });
-    for (QLineEdit *box : {station, name}) QObject::connect(box, &QLineEdit::textChanged, this, &MainWindow::showState);
+    for (QLineEdit *box : {station, name}) {
+        box->setFixedWidth(90);
+        QObject::connect(box, &QLineEdit::textChanged, this, &MainWindow::showState);
+    }
     QObject::connect(station, &QLineEdit::returnPressed, this, [this] { name->setFocus(); });
     QObject::connect(name, &QLineEdit::returnPressed, this, [this] { input->setFocus(); });
     QObject::connect(clearContact, &QPushButton::clicked, this, &MainWindow::clearQso);
     contact->addWidget(new QLabel(QStringLiteral("Station")));
-    contact->addWidget(station, 1);
+    contact->addWidget(station);
     contact->addSpacing(8);
     contact->addWidget(new QLabel(QStringLiteral("Name")));
-    contact->addWidget(name, 1);
+    contact->addWidget(name);
     contact->addWidget(clearContact);
+    contact->addStretch();
+    contact->addWidget(clearText);
     layout->addLayout(contact);
 
     // The rest of what's logged
@@ -451,6 +460,7 @@ void MainWindow::showState() {
     }
     radio->button(state.radio)->setChecked(true);
 
+    clearText->setEnabled(!state.sentText.isEmpty());
     if (sent->toPlainText() != state.sentText) {
         sent->setPlainText(state.sentText);
         sent->verticalScrollBar()->setValue(sent->verticalScrollBar()->maximum());

@@ -247,6 +247,25 @@ private slots:
         QVERIFY(!clear->isEnabled() && !macroButton(0)->isEnabled());
     }
 
+    void clearsTheSentText() {
+        QPushButton *clear = button("Clear Text");
+        QVERIFY(!clear->isEnabled());
+        auto port = std::make_shared<FakePort>();
+        keyer->connectTo(port);
+        keyer->onData(port.get(), QByteArray(1, 23));
+        box("Station")->setText("K1ABC");
+        keyer->send("CQ TEST");
+        keyer->onData(port.get(), "CQ");
+        auto *sent = window->findChild<QPlainTextEdit *>();
+        QCOMPARE(sent->toPlainText(), QString("CQ"));
+        clear->click();
+        QVERIFY(sent->toPlainText().isEmpty() && !clear->isEnabled());
+        QCOMPARE(box("Station")->text(), QString("K1ABC"));  // left alone
+        QVERIFY(keyer->state().queuedCount > 0);                  // and still sending
+        keyer->onData(port.get(), " T");
+        QCOMPARE(sent->toPlainText().trimmed(), QString("T"));
+    }
+
     void logsContacts() {
         QPushButton *logIt = button("Log");
         QVERIFY(!logIt->isEnabled());

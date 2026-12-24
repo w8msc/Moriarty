@@ -80,6 +80,7 @@ private:
     QPlainTextEdit *sent;
     QLineEdit *station;
     QLineEdit *name;
+    QPushButton *clearText;
     QPushButton *clearContact;
     QComboBox *band;
     QLineEdit *rstSent;

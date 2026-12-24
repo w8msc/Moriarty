@@ -29,7 +29,7 @@ The apps that do the same job:
   and the QSO number if one was sent, then moves on to the next number. The file name and folder are in Settings; the
   usual one is `moriarty.adi` in Documents. **Clear** empties the boxes without logging.
 - **Help > Cut Numbers…** (desktop app) lists the letters used in place of digits, such as T for 0 and N for 9.
-- The desktop app shows each message sent on its own line.
+- The desktop app shows each message sent on its own line. **Clear Text** empties the box.
 - Status lights (desktop app): sending, paddle in use, and text waiting to be keyed. The speed the knob is set to is
   shown beside **Use knob**.
 - Contest QSO numbers (desktop app): the main window shows the next number, starting at 001.
