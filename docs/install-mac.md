@@ -32,7 +32,8 @@ To check the build first, run `ctest --test-dir build`. No keyer is needed.
 ## 3. Connect the keyer
 
 1. Plug the keyer into the Mac. Use a cable that carries data; some only charge.
-2. In Moriarty, open **Settings** (⌘,) and choose the keyer's port, such as `cu.usbmodem1101`. Enter your call there too.
+2. In Moriarty, open **Settings** (⌘,) and choose the keyer's port, such as `cu.usbmodem1101`. Enter your
+   call there too.
 3. Keep **Stop bits** at 1 for a Mortty. A K1EL WinKeyer uses 2.
 4. Click **Connect** (⌘K).
 
@@ -53,14 +54,3 @@ Move Moriarty from Applications to the Trash. Your log stays where it was.
   whether the Mac sees it.
 - **It won't connect:** quit any other program that uses the keyer. Only one can have the port at a time.
 - **CMake can't find Qt:** check that `brew --prefix qt` prints a folder, delete `build`, and start step 2 again.
-
-## The older SwiftUI app
-
-The app in the top folder is an earlier Mac-only version with fewer features; the desktop app is meant to replace
-it. It needs macOS 14 or later. There's no Xcode project. From the top folder:
-
-```sh
-swiftc -parse-as-library -o Moriarty \
-  AppSettings.swift ContentView.swift MoriartyApp.swift SerialPort.swift SettingsView.swift WinKeyer.swift
-./Moriarty
-```

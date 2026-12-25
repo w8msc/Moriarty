@@ -38,7 +38,7 @@ data class KeyerState(
 
 /**
  * Talks to a K1EL WinKeyer or a WinKeyer 2.3 emulator such as the Mortty v5 running K3NG's CW
- * Keyer. A port of WinKeyer.swift; keep the two in step. Every call must come from one thread.
+ * Keyer. Ported to the desktop app's WinKeyer.cpp; keep the two in step. Every call must come from one thread.
  */
 class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerState) -> Unit = {}) {
 
@@ -246,7 +246,7 @@ class WinKeyer(private val scheduler: Scheduler, private val onState: (KeyerStat
     }
 
     private fun sendPinConfig() {
-        // PTT + sidetone + key output. The output bits match the Mac app and K3NG, and Radio 1
+        // PTT + sidetone + key output. The output bits match the desktop app and K3NG, and Radio 1
         // was confirmed on a Mortty v5. K1EL's datasheet has the two swapped.
         write(PIN_CONFIG, 0x01 or 0x02 or (if (state.radio == 1) 0x04 else 0x08))
     }

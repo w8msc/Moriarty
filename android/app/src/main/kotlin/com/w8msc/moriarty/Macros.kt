@@ -1,7 +1,6 @@
 package com.w8msc.moriarty
 
-// Pure logic, ported to AppSettings.swift and to the desktop app's Macros.cpp; keep them in step.
-// The QSO number, station and name aren't in the Swift one.
+// Pure logic, ported to the desktop app's Macros.cpp; keep the two in step.
 
 /** What a macro's tags stand for. */
 data class MacroValues(

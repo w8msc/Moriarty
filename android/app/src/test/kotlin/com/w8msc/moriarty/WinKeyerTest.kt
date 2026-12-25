@@ -3,7 +3,7 @@ package com.w8msc.moriarty
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Ported from WinKeyerTests.swift, with a fake clock instead of real waiting. */
+/** Uses a fake clock instead of real waiting. */
 class WinKeyerTest {
     private class FakePort : KeyerPort {
         val received = mutableListOf<Int>()

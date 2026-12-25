@@ -366,6 +366,7 @@ class AppTest {
     @Test fun aboutShowsTheVersion() {
         menu("About")
         rule.onNodeWithText("Version 0.1", substring = true).assertExists()
+        rule.onNodeWithText("© 2026 Mike Case", substring = true).assertExists()
         rule.onNodeWithText("OK").performClick()
         rule.onNodeWithText("Version 0.1", substring = true).assertDoesNotExist()
     }

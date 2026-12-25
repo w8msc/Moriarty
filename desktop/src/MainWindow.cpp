@@ -715,7 +715,8 @@ void MainWindow::showAbout() {
             QStringLiteral("<h3>Moriarty</h3><p>Version %1</p>"
                            "<p>Sends typed text and macros as Morse code through a K1EL WinKeyer or a "
                            "compatible keyer, such as K3NG or the Mortty.</p>"
-                           "<p>Keyer: %2<br>System: %3<br>Built with Qt %4 (LGPL)</p>")
+                           "<p>Keyer: %2<br>System: %3<br>Built with Qt %4 (LGPL)</p>"
+                           "<p>Copyright © 2026 Mike Case. MIT License.</p>")
                 .arg(QStringLiteral(MORIARTY_VERSION), connected, QSysInfo::prettyProductName().toHtmlEscaped(),
                      QString::fromLatin1(qVersion())));
         aboutBox->setStandardButtons(QMessageBox::Ok);

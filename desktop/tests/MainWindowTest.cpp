@@ -387,6 +387,7 @@ private slots:
         QVERIFY(boxes.first()->isVisible() && !boxes.first()->isModal());
         QVERIFY(boxes.first()->text().contains(QStringLiteral("Version " MORIARTY_VERSION)));
         QVERIFY(boxes.first()->text().contains("not connected"));
+        QVERIFY(boxes.first()->text().contains(QStringLiteral("© 2026 Mike Case")));
     }
 
     void rightClickDoesNotUseTheMacro() {

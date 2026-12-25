@@ -341,7 +341,8 @@ private fun MainMenu(openSettings: () -> Unit, exit: () -> Unit) {
             text = {
                 Text(
                     "Version $version\n\nSends Morse code through a K1EL WinKeyer or a compatible " +
-                        "keyer, such as the Mortty.\n\nUses usb-serial-for-android (MIT License)."
+                        "keyer, such as the Mortty.\n\nCopyright © 2026 Mike Case. MIT License.\n\n" +
+                        "Uses usb-serial-for-android (MIT), and AndroidX, Compose and Kotlin (Apache 2.0)."
                 )
             },
         )

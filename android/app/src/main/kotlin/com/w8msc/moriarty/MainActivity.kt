@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** The Mac app's shortcuts, for a hardware keyboard. */
+    /** The desktop app's shortcuts, for a hardware keyboard. */
     @SuppressLint("RestrictedApi")  // false positive: dispatchKeyEvent is public API
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val step = when (event.keyCode) {
