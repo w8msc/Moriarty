@@ -21,22 +21,6 @@ responsible for every transmission.
 
 The contact is made up, and the keyer is simulated.
 
-## Install
-
-There are no ready-made downloads yet; each guide covers building the app and installing it.
-
-| System | Guide |
-| --- | --- |
-| Mac | [Installing on a Mac](docs/install-mac.md) |
-| Linux | [Installing on Linux](docs/install-linux.md) |
-| Android 8.0 or later | [Installing on Android](docs/install-android.md) |
-
-## What you need
-
-- A keyer that speaks the WinKeyer 2 protocol: Mortty, K3NG or K1EL WinKeyer.
-- A USB cable that carries data, not just power. A phone also has to be able to power the keyer (USB OTG).
-- A radio, connected to the keyer. **Try it into a dummy load first.**
-
 ## What it does
 
 **Sending**
@@ -79,6 +63,22 @@ without logging.
 
 - Each message on its own line in the sent text
 - Right-click a macro button to edit it
+
+## What you need
+
+- A keyer that speaks the WinKeyer 2 protocol: Mortty, K3NG or K1EL WinKeyer.
+- A USB cable that carries data, not just power. A phone also has to be able to power the keyer (USB OTG).
+- A radio, connected to the keyer. **Try it into a dummy load first.**
+
+## Build and install
+
+There are no ready-made downloads yet; each guide covers building the app and installing it.
+
+| System | Guide |
+| --- | --- |
+| Mac | [Installing on a Mac](docs/install-mac.md) |
+| Linux | [Installing on Linux](docs/install-linux.md) |
+| Android 8.0 or later | [Installing on Android](docs/install-android.md) |
 
 ## Shortcuts (desktop app)
 
