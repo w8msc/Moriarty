@@ -4,12 +4,27 @@ It hasn't been used on Linux with a real keyer yet.
 
 ## Download
 
-Get the AppImage for your computer from the [latest release](https://github.com/w8msc/Moriarty/releases/latest). It includes Qt.
+Get the file for your computer from the [latest release](https://github.com/w8msc/Moriarty/releases/latest). They all include Qt.
+
+**Debian, Ubuntu, Linux Mint and Raspberry Pi OS:** use the `.deb`.
 
 | File | For |
 | --- | --- |
-| `Moriarty-0.1-linux-x86_64.AppImage` | Intel and AMD computers: Ubuntu 22.04, Debian 12, or anything newer |
-| `Moriarty-0.1-linux-aarch64.AppImage` | 64-bit ARM, such as a Raspberry Pi: Ubuntu 24.04, Debian 13, or anything newer |
+| `moriarty_0.1_amd64.deb` | Intel and AMD computers: Ubuntu 22.04, Debian 12, or anything newer |
+| `moriarty_0.1_arm64.deb` | 64-bit ARM, such as a Raspberry Pi: Ubuntu 24.04, Debian 13, or anything newer |
+
+Install it from the folder you downloaded it to. That also adds Moriarty to the applications menu:
+
+```sh
+sudo apt install ./moriarty_0.1_amd64.deb    # or the arm64 one
+```
+
+**Other systems:** use the AppImage, which runs without being installed.
+
+| File | For |
+| --- | --- |
+| `Moriarty-0.1-linux-x86_64.AppImage` | Intel and AMD computers, with glibc 2.34 or later |
+| `Moriarty-0.1-linux-aarch64.AppImage` | 64-bit ARM, with glibc 2.38 or later |
 
 Make it executable, then run it:
 
@@ -70,12 +85,12 @@ Contacts are logged in your Documents folder, unless you choose another folder i
 
 ## Updating
 
-Quit Moriarty and replace the AppImage with the new one. If you build it yourself, get the new source and run the build
+Quit Moriarty, then install the new `.deb` the same way, or replace the AppImage with the new one. If you build it yourself, get the new source and run the build
 and install commands again. Your settings and log are kept.
 
 ## Removing it
 
-Delete the AppImage. If you built it yourself, run this from `desktop`, with the `build` folder from the installation still there:
+For the `.deb`, run `sudo apt remove moriarty`. For the AppImage, delete the file. If you built it yourself, run this from `desktop`, with the `build` folder from the installation still there:
 
 ```sh
 xargs sudo rm < build/install_manifest.txt
