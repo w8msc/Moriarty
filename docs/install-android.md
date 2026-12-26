@@ -1,7 +1,16 @@
 # Installing Moriarty on Android
 
 It needs Android 8.0 or later, and a phone or tablet that can power USB devices (USB OTG). It isn't in the Play
-Store, so you build it on a computer and copy it to the phone. It has been used on a Pixel 9a with a Mortty v5.
+Store. It has been used on a Pixel 9a with a Mortty v5.
+
+## Download
+
+1. On the phone, download `Moriarty-0.1-android.apk` from the [latest release](https://github.com/w8msc/Moriarty/releases/latest).
+2. Open it, and allow your browser or Files app to install apps when Android asks.
+
+If Android reports a conflict, the phone has a copy that you built yourself. See [Updating](#updating).
+
+Then go to [Connect the keyer](#3-connect-the-keyer). To build the app yourself instead, follow steps 1 and 2.
 
 ## 1. Build the app
 
@@ -51,8 +60,9 @@ file with the Files app.
 
 ## Updating
 
-Build and install it again in the same way, from the same computer. Your settings and log are kept. If Android says the
-app wasn't installed because of a conflict, it was built on a different computer. You'd have to uninstall the old one
+Install the new download over the old one. If you build it yourself, build and install it again from the same computer.
+Your settings and log are kept. If Android says the app wasn't installed because of a conflict, the two copies came from
+different places: a download and your own build, or two computers. You'd have to uninstall the old one
 first, which erases your settings but not your log. The new app can't add to a log made by the old one in Documents,
 so give it a new file name.
 

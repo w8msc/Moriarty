@@ -192,7 +192,8 @@ private slots:
         auto port = SerialPort::open(fake.path, false, &error);
         QVERIFY(port->write(QByteArray("\x0B\x00\x00\x03", 4)));
         QVERIFY(port->closeReporting(false));
-        QCOMPARE(fake.received(), QByteArray("\x0B\x00\x00\x03", 4));
+        // Waits, because Linux reports the output drained before the fake keyer has read it.
+        QTRY_COMPARE(fake.received(), QByteArray("\x0B\x00\x00\x03", 4));
         // So that lowering DTR at 1200 baud can't reboot an RP2040 into its bootloader.
         termios settings = fake.settings();
         QCOMPARE(cfgetospeed(&settings), speed_t(B9600));

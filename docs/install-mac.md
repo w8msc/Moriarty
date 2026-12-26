@@ -1,7 +1,16 @@
 # Installing Moriarty on a Mac
 
-There's no ready-made download yet, so you build the app from source. It takes a few minutes, mostly
-downloading Qt. These steps are for the desktop app in `desktop/`.
+## Download
+
+It needs macOS 13 or later. The same file is for Apple silicon and Intel Macs, but it hasn't been tried on an Intel Mac.
+
+1. Download `Moriarty-0.1-mac.dmg` from the [latest release](https://github.com/w8msc/Moriarty/releases/latest).
+2. Open it and drag Moriarty to Applications.
+3. Open Moriarty. The Mac will refuse the first time, because the app isn't registered with Apple.
+4. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Moriarty.
+
+Then go to [Connect the keyer](#3-connect-the-keyer). To build the app yourself instead, follow steps 1 and 2. It takes
+a few minutes, mostly downloading Qt.
 
 ## 1. Get the tools
 
@@ -42,7 +51,8 @@ kept, unless you choose another folder in Settings.
 
 ## Updating
 
-Quit Moriarty, get the new source, then run the build and `ditto` commands again. Your settings and log are kept.
+Quit Moriarty, then install the new download over the old copy. If you build it yourself, get the new source and run the
+build and `ditto` commands again. Your settings and log are kept.
 
 Then run `touch /Applications/Moriarty.app`. It updates the app's date, so the Mac is more likely to notice a changed icon.
 

@@ -12,6 +12,14 @@ https://www.gnu.org/licenses/lgpl-3.0.html
 Qt is linked dynamically, so it can be replaced with a compatible build of your own. Its source code is at
 https://download.qt.io/ and https://code.qt.io/. **Help > About** shows the version in use.
 
+The Mac and Linux downloads include Qt 6.10.3, unmodified, from https://download.qt.io/. The license texts are in
+`desktop/packaging/licenses/`, and in the downloads.
+
+The Linux download also includes unmodified libraries that Qt needs, from Ubuntu (22.04 for x86_64, 24.04 for aarch64)
+and from Qt's own build, among them GLib (LGPL-2.1), ICU (Unicode License), and the XCB, xkbcommon and Wayland libraries
+(MIT). Ubuntu's sources and license details are at https://packages.ubuntu.com/. It starts with the AppImage runtime (MIT):
+https://github.com/AppImage/type2-runtime
+
 ## Android app: usb-serial-for-android (MIT)
 
 Source: https://github.com/mik3y/usb-serial-for-android

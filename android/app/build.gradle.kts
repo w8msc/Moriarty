@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// The release key is kept outside the repository. Without it, release builds are left unsigned.
+val releaseKey = Properties().apply {
+    val file = File(System.getProperty("user.home"), ".android/moriarty-release.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -13,6 +21,15 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+    }
+    if (!releaseKey.isEmpty) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKey.getProperty("storeFile"))
+            storePassword = releaseKey.getProperty("storePassword")
+            keyAlias = releaseKey.getProperty("keyAlias")
+            keyPassword = releaseKey.getProperty("keyPassword")
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

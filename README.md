@@ -70,9 +70,9 @@ without logging.
 - A USB cable that carries data, not just power. A phone also has to be able to power the keyer (USB OTG).
 - A radio, connected to the keyer. **Try it into a dummy load first.**
 
-## Build and install
+## Install
 
-There are no ready-made downloads yet; each guide covers building the app and installing it.
+Download the app from the [latest release](https://github.com/w8msc/Moriarty/releases/latest). Each guide covers installing it, and building it yourself.
 
 | System | Guide |
 | --- | --- |
@@ -94,8 +94,8 @@ There are no ready-made downloads yet; each guide covers building the app and in
 
 ## Status
 
-The desktop app on a Mac and the Android app on a Pixel 9a have both been used with a Mortty v5. An earlier
-Linux version was built and tested on Debian 13, but not with a real keyer. On Android, the newest parts (logging,
+The desktop app on a Mac and the Android app on a Pixel 9a have both been used with a Mortty v5. The
+Linux downloads pass the tests and open on Debian, but haven't been used with a real keyer. On Android, the newest parts (logging,
 Station and Name, QSO numbers, lights and knob settings) have only been tested with a simulated keyer. K1EL and K3NG
 keyers haven't been tried.
 

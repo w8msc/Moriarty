@@ -1,8 +1,27 @@
 # Installing Moriarty on Linux
 
-There's no ready-made package yet, so you build the app from source. It needs **Qt 6.8 or later**.
+It hasn't been used on Linux with a real keyer yet.
 
-An earlier version was built and tested on Debian 13. It hasn't been used on Linux with a real keyer yet.
+## Download
+
+Get the AppImage for your computer from the [latest release](https://github.com/w8msc/Moriarty/releases/latest). It includes Qt.
+
+| File | For |
+| --- | --- |
+| `Moriarty-0.1-linux-x86_64.AppImage` | Intel and AMD computers: Ubuntu 22.04, Debian 12, or anything newer |
+| `Moriarty-0.1-linux-aarch64.AppImage` | 64-bit ARM, such as a Raspberry Pi: Ubuntu 24.04, Debian 13, or anything newer |
+
+Make it executable, then run it:
+
+```sh
+chmod +x Moriarty-0.1-linux-*.AppImage
+./Moriarty-0.1-linux-x86_64.AppImage    # or the aarch64 one
+```
+
+If it complains about FUSE, add `--appimage-extract-and-run` to the second command.
+
+Then go to [Allow access to the keyer](#3-allow-access-to-the-keyer). To build the app yourself instead, follow steps 1
+and 2. That needs **Qt 6.8 or later**.
 
 ## 1. Get the tools
 
@@ -51,11 +70,12 @@ Contacts are logged in your Documents folder, unless you choose another folder i
 
 ## Updating
 
-Quit Moriarty, get the new source, then run the build and install commands again. Your settings and log are kept.
+Quit Moriarty and replace the AppImage with the new one. If you build it yourself, get the new source and run the build
+and install commands again. Your settings and log are kept.
 
 ## Removing it
 
-From `desktop`, with the `build` folder from the installation still there:
+Delete the AppImage. If you built it yourself, run this from `desktop`, with the `build` folder from the installation still there:
 
 ```sh
 xargs sudo rm < build/install_manifest.txt
