@@ -44,6 +44,8 @@ kept, unless you choose another folder in Settings.
 
 Quit Moriarty, get the new source, then run the build and `ditto` commands again. Your settings and log are kept.
 
+Then run `touch /Applications/Moriarty.app`. It updates the app's date, so the Mac is more likely to notice a changed icon.
+
 ## Removing it
 
 Move Moriarty from Applications to the Trash. Your log stays where it was.
@@ -54,3 +56,5 @@ Move Moriarty from Applications to the Trash. Your log stays where it was.
   whether the Mac sees it.
 - **It won't connect:** quit any other program that uses the keyer. Only one can have the port at a time.
 - **CMake can't find Qt:** check that `brew --prefix qt` prints a folder, delete `build`, and start step 2 again.
+- **The Dock icon is blank or out of date:** run `touch /Applications/Moriarty.app`, then `killall Dock`. If that doesn't
+  help, drag Moriarty off the Dock and add it again from Applications.
